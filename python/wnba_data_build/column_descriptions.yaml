@@ -279,6 +279,45 @@ category: Stat category the row belongs to (offensive / defensive / general).
 display_value: Stat value as displayed by ESPN (string).
 value: Stat numeric value.
 
+# --- second chance (pbp flags, team_box / player_box; sportsdataverse-py #1412) ---
+# Counted by sportsdataverse.nba.nba_second_chance (league="wnba"); wording from sdv-py's
+# manual_column_descriptions.yaml for second_chance_plays / team_ / player_second_chance_box.
+possession_number: "The play's possession, 1-based within the game (a field-goal attempt, a non-technical free throw, a turnover or a rebound names the offense; the possession runs until such a play is the other team's or the period ends). Null before the game's first play that names an offense."
+offense_team_id: ESPN team id of the possession's offense. Null where possession_number is null.
+chance_number: "1 + the possession's offensive rebounds before this play (team rebounds included; not the dead-ball one between two free throws, one after a technical free throw or one with no time left). Null where possession_number is null."
+is_second_chance_possession: "The play's possession has an offensive rebound (true on every play of it, before the rebound too). Null where possession_number is null."
+is_second_chance_play: "The play is after the possession's first offensive rebound, to the end of the possession (chance_number >= 2); the rebound itself is not. Defensive plays in the window are flagged but count nothing. Null where possession_number is null."
+sc_play_pts: "Points the offense scored on this play as a counted second-chance make: 2, 3 or 1 (a free throw), else 0."
+sc_poss: "Possessions with an offensive rebound. Null on a game without play-by-play."
+sc_fga: "Second-chance field-goal attempts: the offense's attempts after its first offensive rebound of the possession (a missed end-of-period heave left out, as the box leaves it out). Null on a game without play-by-play."
+sc_fgm: Second-chance field goals made.
+sc_fg3a: Second-chance three-point attempts.
+sc_fg3m: Second-chance threes made.
+sc_fta: "Second-chance free-throw attempts (the offense's technical free throws in the window included)."
+sc_ftm: Second-chance free throws made.
+sc_fg_pts: "Second-chance field-goal points: 2 * sc_fgm + sc_fg3m."
+sc_ft_pts: "Second-chance free-throw points: sc_ftm."
+sc_pts: "Second-chance points. Team box: from the running score, the rise of the offense's highest score so far on each play after its first offensive rebound, to the end of the possession (the basketball game story's second_chance_points). Player box: sc_fg_pts + sc_ft_pts."
+sc_ast: "Assisted second-chance field goals (the make's text credits an assist and names the passer, athlete_id_2); a player's are the passes the player made."
+sc_pts_unattributed: "sc_pts - sc_fg_pts - sc_ft_pts: 0 unless the feed's running score and its plays disagree (a stale or corrected score row)."
+sc_fg_pct: sc_fgm / sc_fga; null without an attempt.
+sc_fg3_pct: sc_fg3m / sc_fg3a; null without an attempt.
+sc_ft_pct: sc_ftm / sc_fta; null without an attempt.
+sc_ppp: "Second-chance points per second-chance possession, sc_pts / sc_poss; null without one."
+opp_sc_poss: The opponent's sc_poss.
+opp_sc_fga: The opponent's sc_fga.
+opp_sc_fgm: The opponent's sc_fgm.
+opp_sc_fg3a: The opponent's sc_fg3a.
+opp_sc_fg3m: The opponent's sc_fg3m.
+opp_sc_fta: The opponent's sc_fta.
+opp_sc_ftm: The opponent's sc_ftm.
+opp_sc_fg_pts: The opponent's sc_fg_pts.
+opp_sc_ft_pts: The opponent's sc_ft_pts.
+opp_sc_pts: The opponent's sc_pts.
+opp_sc_ast: The opponent's sc_ast.
+opp_sc_fg_pct: The opponent's sc_fg_pct.
+opp_sc_ppp: The opponent's sc_ppp.
+
 # --- athletes / rosters / player_core ----------------------------------------
 athlete_display_name: Player display name.
 athlete_full_name: Player full name.

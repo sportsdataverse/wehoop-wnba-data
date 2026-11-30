@@ -15,6 +15,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 from wnba_data_build.build import build_season
+from wnba_data_build.reshapers import second_chance_columns
 
 from tests.wnba_data_build._parity_helpers import assert_parquet_parity
 
@@ -38,7 +39,9 @@ def _assert_no_invented_line(py: pl.DataFrame) -> None:
     no_line = py.filter(pl.col("game_spread_available") == False)  # noqa: E712
     for c in ("game_spread", "home_team_spread"):
         assert no_line.get_column(c).null_count() == no_line.height, f"{c} set on a no-line row"
-ADDITIVE_COLS = (*NAME_COLS, "score_source")
+# sportsdataverse-py #1412: the second-chance play flags the pbp build appends (test_second_chance.py
+# checks their values against a hand count).
+ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"])
 
 
 @pytest.mark.parametrize("season", [2025, 2026])

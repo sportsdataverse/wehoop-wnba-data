@@ -14,6 +14,7 @@ import polars as pl
 import pytest
 from wnba_data_build.config import REGISTRY
 from wnba_data_build.models import MODELS, check_frame, polars_schema
+from wnba_data_build.reshapers import second_chance_columns
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "released"
 
@@ -40,10 +41,20 @@ def test_every_registry_dataset_has_a_model():
     assert set(MODELS) == set(REGISTRY)
 
 
+#: sportsdataverse-py #1412: the second-chance columns the pbp / team_box / player_box builds append.
+#: The committed fixtures predate them (released before the republish), so exactly these may be
+#: missing; test_second_chance.py checks a built frame carries them with the declared dtypes.
+SC_PENDING = {
+    f"{dataset}: missing column {c!r}"
+    for dataset, cols in second_chance_columns().items()
+    for c in cols
+}
+
+
 @pytest.mark.parametrize("dataset", sorted(FIXTURE_OF))
 def test_model_matches_released_fixture(dataset):
     frame = pl.read_parquet(FIXTURES / FIXTURE_OF[dataset])
-    assert check_frame(dataset, frame) == []
+    assert [p for p in check_frame(dataset, frame) if p not in SC_PENDING] == []
 
 
 @pytest.mark.parametrize("dataset", sorted(MODELS))

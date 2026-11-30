@@ -13,11 +13,15 @@ from pathlib import Path
 
 import polars as pl
 from wnba_data_build.build import build_season
+from wnba_data_build.reshapers import second_chance_columns
 
 from tests.wnba_data_build._parity_helpers import assert_parquet_parity
 
 FX = Path(__file__).parent.parent / "fixtures"
 
+#: sportsdataverse-py #1412: the second-chance columns the team_box build appends (test_second_chance.py
+#: checks their values against a hand count); every oracle column keeps full parity.
+SC_COLS = second_chance_columns()["team_box"]
 KEYS = ["game_id", "team_id"]
 
 
@@ -26,7 +30,7 @@ def test_team_box_parity_2025(tmp_path):
     py = build_season("team_box", 2025, base=tmp_path, raw_root=FX / "raw")
     oracle = FX / "released" / "team_box_2025.parquet"
     all_cols = [c for c in pl.read_parquet_schema(str(oracle)) if c not in KEYS]
-    assert_parquet_parity(py, oracle, keys=KEYS, sample_cols=all_cols)
+    assert_parquet_parity(py, oracle, keys=KEYS, sample_cols=all_cols, py_only_additive=SC_COLS)
 
 
 def test_team_box_row_order_is_r_arrange_desc_game_date(tmp_path):

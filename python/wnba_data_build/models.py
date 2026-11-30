@@ -110,6 +110,13 @@ class Pbp(WnbaDataset):
     game_date: Optional[_date] = None
     game_date_time: Optional[_datetime] = None
     type_abbreviation: Optional[str] = None
+    # second-chance columns (sportsdataverse-py #1412; appended by the pbp build)
+    possession_number: Optional[int] = None
+    offense_team_id: Optional[int] = None
+    chance_number: Optional[int] = None
+    is_second_chance_possession: Optional[bool] = None
+    is_second_chance_play: Optional[bool] = None
+    sc_play_pts: Optional[int] = None
 
 
 class Schedules(WnbaDataset):
@@ -274,6 +281,36 @@ class TeamBox(WnbaDataset):
     opponent_team_alternate_color: Optional[str] = None
     opponent_team_logo: Optional[str] = None
     opponent_team_score: Optional[int] = None
+    # second-chance columns (sportsdataverse-py #1412; appended by the team_box build)
+    sc_poss: Optional[int] = None
+    sc_fga: Optional[int] = None
+    sc_fgm: Optional[int] = None
+    sc_fg3a: Optional[int] = None
+    sc_fg3m: Optional[int] = None
+    sc_fta: Optional[int] = None
+    sc_ftm: Optional[int] = None
+    sc_fg_pts: Optional[int] = None
+    sc_ft_pts: Optional[int] = None
+    sc_pts: Optional[int] = None
+    sc_ast: Optional[int] = None
+    sc_pts_unattributed: Optional[int] = None
+    sc_fg_pct: Optional[float] = None
+    sc_fg3_pct: Optional[float] = None
+    sc_ft_pct: Optional[float] = None
+    sc_ppp: Optional[float] = None
+    opp_sc_poss: Optional[int] = None
+    opp_sc_fga: Optional[int] = None
+    opp_sc_fgm: Optional[int] = None
+    opp_sc_fg3a: Optional[int] = None
+    opp_sc_fg3m: Optional[int] = None
+    opp_sc_fta: Optional[int] = None
+    opp_sc_ftm: Optional[int] = None
+    opp_sc_fg_pts: Optional[int] = None
+    opp_sc_ft_pts: Optional[int] = None
+    opp_sc_pts: Optional[int] = None
+    opp_sc_ast: Optional[int] = None
+    opp_sc_fg_pct: Optional[float] = None
+    opp_sc_ppp: Optional[float] = None
 
 
 class PlayerBox(WnbaDataset):
@@ -336,6 +373,18 @@ class PlayerBox(WnbaDataset):
     opponent_team_color: Optional[str] = None
     opponent_team_alternate_color: Optional[str] = None
     opponent_team_score: Optional[int] = None
+    # second-chance columns (sportsdataverse-py #1412; appended by the player_box build)
+    sc_fga: Optional[int] = None
+    sc_fgm: Optional[int] = None
+    sc_fg3a: Optional[int] = None
+    sc_fg3m: Optional[int] = None
+    sc_fta: Optional[int] = None
+    sc_ftm: Optional[int] = None
+    sc_fg_pts: Optional[int] = None
+    sc_ft_pts: Optional[int] = None
+    sc_pts: Optional[int] = None
+    sc_ast: Optional[int] = None
+    sc_fg_pct: Optional[float] = None
 
 
 class Rosters(WnbaDataset):

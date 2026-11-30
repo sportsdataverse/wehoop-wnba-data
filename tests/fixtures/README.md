@@ -60,3 +60,11 @@ curl -L -o <file> \
 ```
 
 (Use the release CDN, not the `gh` API — the API rate-limits on a full re-pull.)
+
+## `second_chance/` — one released game, hand-counted
+
+`second_chance_401620350_{pbp,team_box,player_box}.parquet`: game 401620350 (2024, team 9 vs team 19),
+a row filter on the committed `wnba/{pbp,team_box,player_box}/parquet/*_2024.parquet` (no column or value
+changes; sliced 2026-11-30). Its expected second-chance values are the hand counts in sportsdataverse-py
+`tests/fixtures/second_chance/hand_counts.yaml` (`wnba_401620350`), counted play by play from the text
+independently of the code. Read by `tests/wnba_data_build/test_second_chance.py`.
