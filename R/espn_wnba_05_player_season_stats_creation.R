@@ -218,7 +218,7 @@ parse_one_category <- function(season, athlete_id, athlete_meta, category, total
 
   num_val <- suppressWarnings(as.numeric(vals))
 
-  tibble::tibble(
+  split_made_attempted(tibble::tibble(
     season = season,
     athlete_id = as.integer(athlete_id),
     athlete_display_name = athlete_meta$display_name,
@@ -235,7 +235,63 @@ parse_one_category <- function(season, athlete_id, athlete_meta, category, total
     stat_description = pad(descriptions, n),
     display_value = vals,
     value = num_val
-  )
+  ))
+}
+
+# Port of sportsdataverse-py #1201 (`_split_made_attempted` in
+# sportsdataverse/wbb/wbb_season_producers.py; hoopR-nba-data's espn_nba_05 carries
+# the same port), so this chain stays row-identical to the Python build. ESPN ships
+# FGM/FGA, 3PM/3PA and FTM/FTA as one "made-attempted" text value with a null
+# `value`. Each such row keeps its place and is followed by a made row and an
+# attempted row (`freeThrowsMade` 83, label FTM; `freeThrowsAttempted` 111, label
+# FTA). Per-game averages ("2.3-3.1") split the same way. A row whose name or value
+# does not split into two parts, or whose parts its category already names, gets
+# nothing added. Base R only: the offline CI R gate installs no dplyr.
+split_made_attempted <- function(df) {
+  if (is.null(df) || nrow(df) == 0) return(df)
+  rx <- "^(\\d+(?:\\.\\d+)?)-(\\d+(?:\\.\\d+)?)$"
+  n_hits <- function(x, s) lengths(regmatches(x, gregexpr(s, x, fixed = TRUE)))
+  blank_na <- function(x) ifelse(is.na(x), "", x)
+  nm <- blank_na(df$stat_name)
+  dv <- blank_na(df$display_value)
+  parts <- list(sub("-.*$", "", nm), sub("^[^-]*-", "", nm))
+  seen <- paste(df$category, df$stat_name, sep = "\r")
+  taken <- paste(df$category, parts[[1]], sep = "\r") %in% seen |
+    paste(df$category, parts[[2]], sep = "\r") %in% seen
+  split <- n_hits(nm, "-") == 1 & grepl(rx, dv, perl = TRUE) & !taken
+  if (!any(split)) return(df)
+
+  desc <- blank_na(df$stat_description)
+  one_desc <- n_hits(desc, ".-") == 1
+  desc_parts <- list(sub("\\.-.*$", "", desc), sub("^.*?\\.-", "", desc, perl = TRUE))
+  label <- df$stat_label
+  disp <- blank_na(df$stat_display_name)
+  idx <- which(split)
+
+  kids <- lapply(1:2, function(k) {
+    counts <- sub(rx, paste0("\\", k), dv[idx], perl = TRUE)
+    dn <- gsub("Made-Attempted", c("Made", "Attempted")[k], disp[idx], fixed = TRUE)
+    kid <- df[idx, , drop = FALSE]
+    kid$stat_label <- ifelse(is.na(label[idx]) | label[idx] == "", NA_character_,
+                             paste0(label[idx], c("M", "A")[k]))
+    kid$stat_name <- parts[[k]][idx]
+    kid$stat_display_name <- ifelse(dn == "", NA_character_, dn)
+    kid$stat_description <- ifelse(one_desc[idx],
+                                   paste0(sub("\\.+$", "", desc_parts[[k]][idx]), "."),
+                                   NA_character_)
+    kid$display_value <- counts
+    kid$value <- as.numeric(counts)
+    kid$.row <- idx
+    kid$.k <- k
+    kid
+  })
+  df$.row <- seq_len(nrow(df))
+  df$.k <- 0L
+  out <- rbind(df, kids[[1]], kids[[2]])
+  out <- out[order(out$.row, out$.k), , drop = FALSE]
+  out$.row <- NULL
+  out$.k <- NULL
+  out
 }
 
 extract_athlete_meta <- function(raw, athlete_id, identity_lookup, chosen = NULL) {
