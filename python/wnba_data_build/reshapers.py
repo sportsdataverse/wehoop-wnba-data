@@ -745,7 +745,31 @@ def _season_pbp(out: pl.DataFrame, base: str | Path) -> pl.DataFrame | None:
     if len(seasons) != 1:
         return None
     path = Path(base) / "pbp" / "parquet" / f"play_by_play_{int(seasons[0])}.parquet"
-    return pl.read_parquet(path) if path.is_file() else None
+    if not path.is_file():
+        # a standalone box build into a fresh base: say so, rather than ship silent nulls
+        log.warning(
+            "no built pbp at %s: the second-chance columns ship null (build pbp first)", path
+        )
+        return None
+    return pl.read_parquet(path)
+
+
+def _warn_uncovered(out: pl.DataFrame, pbp: pl.DataFrame | None, dataset: str) -> None:
+    """Log the box games the built pbp does not carry (their second-chance columns are null).
+
+    A game ESPN logged without plays is expected; a large count means the pbp parquet is stale
+    for this build (rebuild pbp first).
+    """
+    if pbp is None or "game_id" not in pbp.columns:
+        return
+    have = pbp.get_column("game_id").unique().implode()
+    missing = out.filter(~pl.col("game_id").is_in(have))["game_id"].n_unique()
+    if missing:
+        log.warning(
+            "%s: %d game(s) not in the built pbp; their second-chance columns are null",
+            dataset,
+            missing,
+        )
 
 
 def _join_second_chance(out: pl.DataFrame, sc: pl.DataFrame, keys: tuple[str, ...]) -> pl.DataFrame:
@@ -838,12 +862,16 @@ def team_box_season_postprocess(out: pl.DataFrame, *, base: str | Path = "wnba")
     """
     if "largest_lead" not in out.columns and out.width > 1:
         out = out.with_columns(pl.lit(None, dtype=pl.Utf8).alias("largest_lead"))
-    return team_box_with_second_chance(out, _season_pbp(out, base))
+    pbp = _season_pbp(out, base)
+    _warn_uncovered(out, pbp, "team_box")
+    return team_box_with_second_chance(out, pbp)
 
 
 def player_box_season_postprocess(out: pl.DataFrame, *, base: str | Path = "wnba") -> pl.DataFrame:
     """The second-chance player columns, counted from the season's pbp built under ``base``."""
-    return player_box_with_second_chance(out, _season_pbp(out, base))
+    pbp = _season_pbp(out, base)
+    _warn_uncovered(out, pbp, "player_box")
+    return player_box_with_second_chance(out, pbp)
 
 
 SEASON_POSTPROCESS: dict = {
