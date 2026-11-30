@@ -6,7 +6,7 @@
 | **Release tag** | [`espn_wnba_player_season_stats`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_player_season_stats) |
 | **File stem** | `player_season_stats_{season}.{parquet,csv,rds}` |
 | **Seasons built** | 1997–2026 (30 seasons) |
-| **Last published** | 2026-11-13 (newest release asset) |
+| **Last published** | 2026-11-30 (newest release asset) |
 | **Tag created** | 2026-05-11 |
 | **Release assets** | 95 |
 
@@ -457,3 +457,4 @@
 | 2026 | 10,267 | 2026-11-27 17:07:03 UTC |
 | 2026 | 10,267 | 2026-11-28 15:55:27 UTC |
 | 2026 | 10,267 | 2026-11-29 15:58:44 UTC |
+| 2026 | 13,135 | 2026-11-30 19:55:05 UTC |
