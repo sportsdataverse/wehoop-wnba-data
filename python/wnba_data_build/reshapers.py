@@ -760,10 +760,10 @@ def _warn_uncovered(out: pl.DataFrame, pbp: pl.DataFrame | None, dataset: str) -
     A game ESPN logged without plays is expected; a large count means the pbp parquet is stale
     for this build (rebuild pbp first).
     """
-    if pbp is None or "game_id" not in pbp.columns:
+    if pbp is None or "game_id" not in pbp.columns or "game_id" not in out.columns:
         return
     have = pbp.get_column("game_id").unique().implode()
-    missing = out.filter(~pl.col("game_id").is_in(have))["game_id"].n_unique()
+    missing = out.filter(pl.col("game_id").is_in(have) == False)["game_id"].n_unique()
     if missing:
         log.warning(
             "%s: %d game(s) not in the built pbp; their second-chance columns are null",
@@ -781,7 +781,8 @@ def _join_second_chance(out: pl.DataFrame, sc: pl.DataFrame, keys: tuple[str, ..
             raise TypeError(
                 f"second-chance join key {k}: box {out.schema[k]} != count {sc.schema[k]}"
             )
-    return out.join(sc, on=list(keys), how="left", maintain_order="left")
+    # m:1 -- one count row per key, so the box keeps its rows
+    return out.join(sc, on=list(keys), how="left", validate="m:1", maintain_order="left")
 
 
 def pbp_with_second_chance(out: pl.DataFrame) -> pl.DataFrame:
@@ -793,7 +794,9 @@ def pbp_with_second_chance(out: pl.DataFrame) -> pl.DataFrame:
     """
     if out.width <= 1:
         return out
-    return second_chance_plays(out, league=SC_LEAGUE)
+    flagged = second_chance_plays(out, league=SC_LEAGUE)
+    # one dtype per id within the file: the offense id follows the frame's team_id (lossless)
+    return flagged.with_columns(pl.col("offense_team_id").cast(out.schema["team_id"]))
 
 
 def team_box_with_second_chance(out: pl.DataFrame, pbp: pl.DataFrame | None) -> pl.DataFrame:
@@ -819,6 +822,12 @@ def player_box_with_second_chance(out: pl.DataFrame, pbp: pl.DataFrame | None) -
     """
     if out.width <= 1 or not set(_SC_PLAYER_KEYS) <= set(out.columns):
         return out
+    if pbp is not None and not {"athlete_id_1", "athlete_id_2"} <= set(pbp.columns):
+        # a season whose plays name no shooter / passer: no player counts (null, not zero)
+        log.warning(
+            "the built pbp has no athlete_id_1 / athlete_id_2: player second-chance columns ship null"
+        )
+        pbp = None
     src = pbp if pbp is not None else pl.DataFrame(schema=_SC_INPUT_SCHEMA)
     sc = player_second_chance_box(src, out, league=SC_LEAGUE)
     return _join_second_chance(out, sc, _SC_PLAYER_KEYS)
@@ -830,7 +839,9 @@ def second_chance_columns() -> dict[str, tuple[str, ...]]:
     ``{"pbp": ..., "team_box": ..., "player_box": ...}``, in the order they are appended.
     """
     empty = pl.DataFrame(schema=_SC_INPUT_SCHEMA)
-    plays = second_chance_plays(empty, league=SC_LEAGUE).columns[len(_SC_INPUT_SCHEMA) :]
+    plays = [
+        c for c in second_chance_plays(empty, league=SC_LEAGUE).columns if c not in _SC_INPUT_SCHEMA
+    ]
     team = team_second_chance_box(empty, league=SC_LEAGUE).drop("opp_team_id").columns
     player = player_second_chance_box(empty, league=SC_LEAGUE).columns
     return {
