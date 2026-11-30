@@ -12,6 +12,11 @@ import os
 from pathlib import Path
 
 import polars as pl
+from sportsdataverse.nba.nba_second_chance import (
+    player_second_chance_box,
+    second_chance_plays,
+    team_second_chance_box,
+)
 from sportsdataverse.wnba import (
     helper_wnba_play_by_play,
     helper_wnba_player_box,
@@ -701,17 +706,153 @@ NO_RAW_INPUT: frozenset = frozenset({"team_crosswalk", "schedule_crosswalk", "pl
 # --- season-level post-processing (after the per-game concat) -----------------
 
 
-def pbp_season_postprocess(out: pl.DataFrame) -> pl.DataFrame:
+#: The league the second-chance count reads the plays as (``sportsdataverse.nba.nba_second_chance``).
+SC_LEAGUE = "wnba"
+
+#: The play columns ``sportsdataverse.nba.nba_second_chance`` documents as its input. Used only to read
+#: each second-chance function's output schema from a zero-row frame, so a season with no plays still
+#: ships the columns (typed, all null).
+_SC_INPUT_SCHEMA: dict[str, pl.DataType] = {
+    "game_id": pl.Int32,
+    "game_play_number": pl.Int32,
+    "period_number": pl.Int32,
+    "start_quarter_seconds_remaining": pl.Float64,
+    "team_id": pl.Int32,
+    "type_text": pl.Utf8,
+    "text": pl.Utf8,
+    "shooting_play": pl.Boolean,
+    "scoring_play": pl.Boolean,
+    "home_score": pl.Int32,
+    "away_score": pl.Int32,
+    "home_team_id": pl.Int32,
+    "away_team_id": pl.Int32,
+    "athlete_id_1": pl.Int32,
+    "athlete_id_2": pl.Int32,
+}
+_SC_BOX_KEYS = ("game_id", "team_id")
+_SC_PLAYER_KEYS = ("game_id", "team_id", "athlete_id")
+
+
+def _season_pbp(out: pl.DataFrame, base: str | Path) -> pl.DataFrame | None:
+    """The already-built season pbp parquet under ``base`` for ``out``'s season, or None.
+
+    The daily build runs pbp before team_box / player_box, so the plays the box
+    columns count are the released plays of the same run.
+    """
+    if "season" not in out.columns:
+        return None
+    seasons = out.get_column("season").drop_nulls().unique().to_list()
+    if len(seasons) != 1:
+        return None
+    path = Path(base) / "pbp" / "parquet" / f"play_by_play_{int(seasons[0])}.parquet"
+    if not path.is_file():
+        # a standalone box build into a fresh base: say so, rather than ship silent nulls
+        log.warning(
+            "no built pbp at %s: the second-chance columns ship null (build pbp first)", path
+        )
+        return None
+    return pl.read_parquet(path)
+
+
+def _warn_uncovered(out: pl.DataFrame, pbp: pl.DataFrame | None, dataset: str) -> None:
+    """Log the box games the built pbp does not carry (their second-chance columns are null).
+
+    A game ESPN logged without plays is expected; a large count means the pbp parquet is stale
+    for this build (rebuild pbp first).
+    """
+    if pbp is None or "game_id" not in pbp.columns:
+        return
+    have = pbp.get_column("game_id").unique().implode()
+    missing = out.filter(~pl.col("game_id").is_in(have))["game_id"].n_unique()
+    if missing:
+        log.warning(
+            "%s: %d game(s) not in the built pbp; their second-chance columns are null",
+            dataset,
+            missing,
+        )
+
+
+def _join_second_chance(out: pl.DataFrame, sc: pl.DataFrame, keys: tuple[str, ...]) -> pl.DataFrame:
+    """``out`` with ``sc``'s columns left-joined on ``keys`` (null where a game has no plays)."""
+    new = [c for c in sc.columns if c not in keys]
+    out = out.drop(new, strict=False)  # a rebuilt frame is counted afresh
+    for k in keys:
+        if out.schema[k] != sc.schema[k]:
+            raise TypeError(
+                f"second-chance join key {k}: box {out.schema[k]} != count {sc.schema[k]}"
+            )
+    return out.join(sc, on=list(keys), how="left", maintain_order="left")
+
+
+def pbp_with_second_chance(out: pl.DataFrame) -> pl.DataFrame:
+    """The season pbp plus sdv-py's second-chance play flags (sportsdataverse-py #1412).
+
+    ``possession_number``, ``offense_team_id``, ``chance_number``, ``is_second_chance_possession``,
+    ``is_second_chance_play`` and ``sc_play_pts``, appended after every existing column; rows and their
+    order are unchanged.
+    """
+    if out.width <= 1:
+        return out
+    return second_chance_plays(out, league=SC_LEAGUE)
+
+
+def team_box_with_second_chance(out: pl.DataFrame, pbp: pl.DataFrame | None) -> pl.DataFrame:
+    """The season team box plus sdv-py's second-chance team columns, counted from ``pbp``.
+
+    ``sc_poss`` ... ``sc_ppp`` and the ``opp_sc_*`` columns of ``team_second_chance_box``
+    (its ``opp_team_id`` is left out: the box carries the opponent already). Null on a game the plays
+    do not cover; rows and their order are unchanged.
+    """
+    if out.width <= 1 or not set(_SC_BOX_KEYS) <= set(out.columns):
+        return out
+    src = pbp if pbp is not None else pl.DataFrame(schema=_SC_INPUT_SCHEMA)
+    sc = team_second_chance_box(src, league=SC_LEAGUE).drop("opp_team_id")
+    return _join_second_chance(out, sc, _SC_BOX_KEYS)
+
+
+def player_box_with_second_chance(out: pl.DataFrame, pbp: pl.DataFrame | None) -> pl.DataFrame:
+    """The season player box plus sdv-py's second-chance player columns, counted from ``pbp``.
+
+    ``sc_fga`` ... ``sc_fg_pct`` of ``player_second_chance_box`` (the shooter gets the field goals and
+    free throws, the passer the assist). Zero for a boxed player with none in a counted game; null on a
+    game the plays do not cover and on a box row without an athlete id. Rows and their order are unchanged.
+    """
+    if out.width <= 1 or not set(_SC_PLAYER_KEYS) <= set(out.columns):
+        return out
+    src = pbp if pbp is not None else pl.DataFrame(schema=_SC_INPUT_SCHEMA)
+    sc = player_second_chance_box(src, out, league=SC_LEAGUE)
+    return _join_second_chance(out, sc, _SC_PLAYER_KEYS)
+
+
+def second_chance_columns() -> dict[str, tuple[str, ...]]:
+    """The columns each release gains, read from the sdv-py functions' own (empty) output.
+
+    ``{"pbp": ..., "team_box": ..., "player_box": ...}``, in the order they are appended.
+    """
+    empty = pl.DataFrame(schema=_SC_INPUT_SCHEMA)
+    plays = second_chance_plays(empty, league=SC_LEAGUE).columns[len(_SC_INPUT_SCHEMA) :]
+    team = team_second_chance_box(empty, league=SC_LEAGUE).drop("opp_team_id").columns
+    player = player_second_chance_box(empty, league=SC_LEAGUE).columns
+    return {
+        "pbp": tuple(plays),
+        "team_box": tuple(c for c in team if c not in _SC_BOX_KEYS),
+        "player_box": tuple(c for c in player if c not in _SC_PLAYER_KEYS),
+    }
+
+
+def pbp_season_postprocess(out: pl.DataFrame, *, base: str | Path = "wnba") -> pl.DataFrame:
     """espn_wnba_01: a season whose payload union lacks ``type_abbreviation``
-    ships it as an all-null String column appended at the end."""
+    ships it as an all-null String column appended at the end. Then the
+    second-chance play flags (``base`` is unused; every postprocess takes it)."""
     if "type_abbreviation" not in out.columns and out.width > 1:
         out = out.with_columns(pl.lit(None, dtype=pl.Utf8).alias("type_abbreviation"))
-    return out
+    return pbp_with_second_chance(out)
 
 
-def team_box_season_postprocess(out: pl.DataFrame) -> pl.DataFrame:
+def team_box_season_postprocess(out: pl.DataFrame, *, base: str | Path = "wnba") -> pl.DataFrame:
     """espn_wnba_02:78-82 -- a season whose payload union lacks ``largest_lead``
-    still ships it, as an all-null String column appended last.
+    still ships it, as an all-null String column appended last. Then the
+    second-chance team columns, counted from the season's pbp built under ``base``.
 
     Not dead code: the released team_box assets for 2003-2011, 2013 and 2015
     carry ``largest_lead`` as an all-null column that exists *only* because of
@@ -721,15 +862,23 @@ def team_box_season_postprocess(out: pl.DataFrame) -> pl.DataFrame:
     """
     if "largest_lead" not in out.columns and out.width > 1:
         out = out.with_columns(pl.lit(None, dtype=pl.Utf8).alias("largest_lead"))
-    return out
+    pbp = _season_pbp(out, base)
+    _warn_uncovered(out, pbp, "team_box")
+    return team_box_with_second_chance(out, pbp)
+
+
+def player_box_season_postprocess(out: pl.DataFrame, *, base: str | Path = "wnba") -> pl.DataFrame:
+    """The second-chance player columns, counted from the season's pbp built under ``base``."""
+    pbp = _season_pbp(out, base)
+    _warn_uncovered(out, pbp, "player_box")
+    return player_box_with_second_chance(out, pbp)
 
 
 SEASON_POSTPROCESS: dict = {
     "pbp": pbp_season_postprocess,
     "team_box": team_box_season_postprocess,
+    "player_box": player_box_season_postprocess,
 }
-
-
 # --- schedule extras (master + games_in_data_repo) ----------------------------
 
 # espn_wnba_03's master block re-casts every season file before binding

@@ -192,9 +192,10 @@ def build_season(
     # write/publish (stable, NA last).
     if "game_date" in out.columns:
         out = out.sort("game_date", descending=True, nulls_last=True, maintain_order=True)
-    # WNBA season-level fixups (e.g. espn_wnba_01's type_abbreviation backfill).
+    # WNBA season-level fixups (e.g. espn_wnba_01's type_abbreviation backfill, and the
+    # second-chance columns team_box / player_box count from the pbp built under base).
     if spec.reshaper in reshapers.SEASON_POSTPROCESS:
-        out = reshapers.SEASON_POSTPROCESS[spec.reshaper](out)
+        out = reshapers.SEASON_POSTPROCESS[spec.reshaper](out, base=base)
     io.write_dataset(out, spec, season, base=base)
     if publish_release or dry_run:
         publish.publish_dataset(spec, season, base=base, dry_run=dry_run)
