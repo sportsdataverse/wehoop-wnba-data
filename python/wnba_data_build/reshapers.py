@@ -24,6 +24,7 @@ from sportsdataverse.wnba import (
     helper_wnba_team_box,
 )
 
+from wnba_data_build import event_order
 from wnba_data_build._logging import get_logger
 
 log = get_logger()
@@ -61,9 +62,23 @@ def _game_athlete_names(final: dict) -> pl.DataFrame:
 
 
 def pbp_reshaper(final: dict, *, season: int, game_id: int) -> pl.DataFrame:
-    pbp = helper_wnba_play_by_play(final)
+    """One game's pbp, with the ``athlete_name_{1,2,3}`` columns from the payload's box score.
+
+    With ``SDV_PBP_EVENT_ORDER=1`` (:mod:`wnba_data_build.event_order`) the rows come in the v3-placed
+    order (``v3_placement=True``; sdv-py reads the v3 release and the schedule crosswalk itself, and a
+    failed fetch raises ``AssetFetchError``) with the five order columns, and the name join keeps that
+    order. Unset, the build is exactly the pre-switch one.
+    """
+    ordered = event_order.enabled()
+    pbp = (
+        helper_wnba_play_by_play(final, v3_placement=True)
+        if ordered
+        else helper_wnba_play_by_play(final)
+    )
     if pbp.is_empty():
         return pbp
+    # the placed order is the row order: the name join must not move a row
+    keep_order: dict = {"maintain_order": "left"} if ordered else {}
     lookup = _game_athlete_names(final)
     for i in (1, 2, 3):
         idc, nmc = f"athlete_id_{i}", f"athlete_name_{i}"
@@ -77,6 +92,7 @@ def pbp_reshaper(final: dict, *, season: int, game_id: int) -> pl.DataFrame:
                 ),
                 on=idc,
                 how="left",
+                **keep_order,
             )
         else:
             pbp = pbp.with_columns(pl.lit(None, dtype=pl.Utf8).alias(nmc))
@@ -794,9 +810,42 @@ def pbp_with_second_chance(out: pl.DataFrame) -> pl.DataFrame:
     """
     if out.width <= 1:
         return out
-    flagged = second_chance_plays(out, league=SC_LEAGUE)
+    ordered = _in_play_order(out)
+    if ordered is out:
+        flagged = second_chance_plays(out, league=SC_LEAGUE)
+    else:
+        # count in order_index order, then give every row back its own game_play_number
+        flagged = second_chance_plays(
+            ordered.with_columns(out["game_play_number"].alias(_SC_ARRAY_NUMBER)), league=SC_LEAGUE
+        )
+        flagged = flagged.with_columns(pl.col(_SC_ARRAY_NUMBER).alias("game_play_number")).drop(
+            _SC_ARRAY_NUMBER
+        )
     # one dtype per id within the file: the offense id follows the frame's team_id (lossless)
     return flagged.with_columns(pl.col("offense_team_id").cast(out.schema["team_id"]))
+
+
+#: The temporary column that carries ESPN's ``game_play_number`` through the second-chance count.
+_SC_ARRAY_NUMBER = "__wnba_array_play_number"
+
+
+def _in_play_order(pbp: pl.DataFrame) -> pl.DataFrame:
+    """``pbp`` as the second-chance count must read it: plays numbered in ``order_index`` order.
+
+    sportsdataverse-py's ``nba_second_chance`` reads each game in ``game_play_number`` order (5c82945c,
+    ``nba_second_chance._games``), which is ESPN's array position, not the placed order. With
+    ``SDV_PBP_EVENT_ORDER=1`` and an ``order_index`` column, ``game_play_number`` is replaced by
+    ``order_index + 1`` (ESPN's number where ``order_index`` is null) so the count follows the play order.
+    Otherwise ``pbp`` itself is returned (the same object), unchanged.
+    """
+    if not event_order.enabled() or "order_index" not in pbp.columns:
+        return pbp
+    dtype = pbp.schema["game_play_number"]
+    return pbp.with_columns(
+        pl.coalesce(pl.col("order_index") + 1, pl.col("game_play_number").cast(pl.Int64))
+        .cast(dtype)
+        .alias("game_play_number")
+    )
 
 
 def team_box_with_second_chance(out: pl.DataFrame, pbp: pl.DataFrame | None) -> pl.DataFrame:
@@ -808,7 +857,7 @@ def team_box_with_second_chance(out: pl.DataFrame, pbp: pl.DataFrame | None) -> 
     """
     if out.width <= 1 or not set(_SC_BOX_KEYS) <= set(out.columns):
         return out
-    src = pbp if pbp is not None else pl.DataFrame(schema=_SC_INPUT_SCHEMA)
+    src = _in_play_order(pbp) if pbp is not None else pl.DataFrame(schema=_SC_INPUT_SCHEMA)
     sc = team_second_chance_box(src, league=SC_LEAGUE).drop("opp_team_id")
     return _join_second_chance(out, sc, _SC_BOX_KEYS)
 
@@ -828,7 +877,7 @@ def player_box_with_second_chance(out: pl.DataFrame, pbp: pl.DataFrame | None) -
             "the built pbp has no athlete_id_1 / athlete_id_2: player second-chance columns ship null"
         )
         pbp = None
-    src = pbp if pbp is not None else pl.DataFrame(schema=_SC_INPUT_SCHEMA)
+    src = _in_play_order(pbp) if pbp is not None else pl.DataFrame(schema=_SC_INPUT_SCHEMA)
     sc = player_second_chance_box(src, out, league=SC_LEAGUE)
     return _join_second_chance(out, sc, _SC_PLAYER_KEYS)
 
