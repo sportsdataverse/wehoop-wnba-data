@@ -42,9 +42,7 @@ where = ["python"]
 [tool.setuptools.package-data]
 wnba_data_build = ["column_descriptions.yaml"]
 
-# The helper_wnba_* producers landed on sdv-py main in #249; no PyPI release
-# carries them yet, so track main (same as the WBB sibling). Pin to the
-# released version once one ships.
+# The helper_wnba_* producers landed on sdv-py main in #249.
 # Pinned to a reviewed sdv-py commit (the basketball event-order fixes, 5c82945c);
 # move the rev deliberately, then uv lock and check the locked commit.
 [tool.uv.sources]
