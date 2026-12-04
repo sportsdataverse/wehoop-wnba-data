@@ -833,16 +833,24 @@ def _in_play_order(pbp: pl.DataFrame) -> pl.DataFrame:
     """``pbp`` as the second-chance count must read it: plays numbered in ``order_index`` order.
 
     sportsdataverse-py's ``nba_second_chance`` reads each game in ``game_play_number`` order (5c82945c,
-    ``nba_second_chance._games``), which is ESPN's array position, not the placed order. With
-    ``SDV_PBP_EVENT_ORDER=1`` and an ``order_index`` column, ``game_play_number`` is replaced by
-    ``order_index + 1`` (ESPN's number where ``order_index`` is null) so the count follows the play order.
-    Otherwise ``pbp`` itself is returned (the same object), unchanged.
+    ``nba_second_chance._games``), which is ESPN's array position, not the placed order. The pbp data
+    decides, not the ``SDV_PBP_EVENT_ORDER`` switch, so a box built in a separate run reads the same order
+    the pbp was built in: on every row whose ``order_source`` is set (a pbp built with ``v3_placement=True``:
+    ``v3_placement``, and the R1 / R2 and scores-kept fallbacks, whose
+    ``order_index`` is also the play order), ``game_play_number`` is replaced by ``order_index + 1``.
+    A frame without ``order_index`` / ``order_source``, or with no row whose ``order_source`` is set,
+    is returned itself (the same object), unchanged.
     """
-    if not event_order.enabled() or "order_index" not in pbp.columns:
+    if "order_index" not in pbp.columns or "order_source" not in pbp.columns:
+        return pbp
+    ordered = pl.col("order_source").is_not_null() & pl.col("order_index").is_not_null()
+    if not pbp.select(ordered.any()).item():
         return pbp
     dtype = pbp.schema["game_play_number"]
     return pbp.with_columns(
-        pl.coalesce(pl.col("order_index") + 1, pl.col("game_play_number").cast(pl.Int64))
+        pl.when(ordered)
+        .then(pl.col("order_index").cast(pl.Int64) + 1)
+        .otherwise(pl.col("game_play_number").cast(pl.Int64))
         .cast(dtype)
         .alias("game_play_number")
     )

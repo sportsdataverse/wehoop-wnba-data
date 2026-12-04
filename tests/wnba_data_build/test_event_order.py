@@ -116,14 +116,27 @@ def test_second_chance_box_counts_in_order_index_order(order_on):
     assert int(team["sc_pts"].sum()) == int(g["sc_play_pts"].sum()) == 15
 
 
-def test_second_chance_without_the_switch_is_unchanged(order_off):
-    g = _fixture(401856909)
+def test_second_chance_without_order_columns_is_unchanged(order_on):
+    # a pbp built without v3_placement (no order columns) counts in game_play_number order, switch or not
+    g = _fixture(401856909).drop(*ORDER_COLS)
     out = reshapers.pbp_with_second_chance(g)
     want = second_chance_plays(g, league="wnba").with_columns(
         pl.col("offense_team_id").cast(g.schema["team_id"])
     )
     assert out.equals(want)
     assert out["sc_play_pts"].sum() == 17
+    assert reshapers._in_play_order(g) is g
+
+
+def test_second_chance_follows_the_pbp_data_not_the_switch(order_off):
+    # the box is built in its own run: a placed pbp counts in order_index order with the switch unset
+    g = reshapers.pbp_with_second_chance(_fixture(401856909))
+    assert int(g["sc_play_pts"].sum()) == 15
+    box = g.select("game_id", "team_id").unique().drop_nulls()
+    assert int(reshapers.team_box_with_second_chance(box, g)["sc_pts"].sum()) == 15
+    # a game whose order_source is null keeps ESPN's numbering
+    unplaced = _fixture(401856909).with_columns(pl.lit(None, pl.String).alias("order_source"))
+    assert reshapers._in_play_order(unplaced) is unplaced
 
 
 # --- the v3 placement check ----------------------------------------------------------------------
@@ -150,12 +163,27 @@ def test_v3_check_fails_when_placement_did_not_run():
 # --- the fail-loudly guards ----------------------------------------------------------------------
 
 
-def _raw(tmp_path: Path, games: dict[int, bool], payloads: tuple[int, ...]) -> Path:
+#: A start no test clock reaches: the season has not started.
+FUTURE = "2099-05-20T23:30Z"
+
+
+def _raw(
+    tmp_path: Path,
+    games: dict[int, bool],
+    payloads: tuple[int, ...],
+    starts: dict[int, str | None] | None = None,
+) -> Path:
     sched = tmp_path / "raw" / "wnba" / "schedules" / "parquet"
     sched.mkdir(parents=True)
-    pl.DataFrame({"game_id": list(games), "game_json": list(games.values())}).write_parquet(
-        sched / "wnba_schedule_2026.parquet"
-    )
+    starts = starts or {}
+    pl.DataFrame(
+        {
+            "game_id": list(games),
+            "game_json": list(games.values()),
+            "date": [starts.get(g, FUTURE) for g in games],
+        },
+        schema_overrides={"date": pl.String},
+    ).write_parquet(sched / "wnba_schedule_2026.parquet")
     final = tmp_path / "raw" / "wnba" / "json" / "final"
     final.mkdir(parents=True)
     for gid in payloads:
@@ -217,6 +245,28 @@ def test_a_season_without_games_needs_allow_empty(tmp_path):
         build_season("team_box", 2026, base=tmp_path / "out", raw_root=raw, allow_empty=True).height
         == 0
     )
+
+
+@pytest.mark.parametrize(
+    "start", ["2026-05-16T19:00Z", None, "not a time"], ids=["started", "no-start", "unparseable"]
+)
+def test_allow_empty_refuses_a_season_whose_games_have_started(tmp_path, start):
+    raw = _raw(tmp_path, {1: False, 2: False}, (), starts={2: start})
+    with pytest.raises(BuildError, match=r"1 scheduled game\(s\) have started.*First: 2 "):
+        build_season("team_box", 2026, base=tmp_path / "out", raw_root=raw, allow_empty=True)
+    assert not (tmp_path / "out").exists()
+
+
+def test_allow_empty_boundary_is_the_start_time():
+    import datetime as dt
+
+    sched = pl.DataFrame(
+        {"game_id": [7], "game_json": [False], "start": ["2026-05-16T19:00Z"]}
+    ).with_columns(pl.col("start").str.to_datetime(time_zone="UTC"))
+    at = dt.datetime(2026, 5, 16, 19, 0, tzinfo=dt.timezone.utc)
+    build._check_not_started("pbp", 2026, sched, now=at - dt.timedelta(seconds=1))
+    with pytest.raises(BuildError, match="have started"):
+        build._check_not_started("pbp", 2026, sched, now=at)
 
 
 def test_a_missing_schedule_is_never_an_empty_season(tmp_path):

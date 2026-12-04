@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from wnba_data_build import publish
+from wnba_data_build import event_order, publish, v3_guard
 from wnba_data_build._logging import get_logger
 from wnba_data_build.build import BuildError, build_season
 from wnba_data_build.config import REGISTRY
@@ -50,10 +50,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--allow-v3-fallback",
         action="store_true",
-        help="pbp with SDV_PBP_EVENT_ORDER=1: accept a 2013+ season in which no game was placed by the "
-        "v3 order (its wnba_stats_pbp release or crosswalk is missing)",
+        help="pbp with SDV_PBP_EVENT_ORDER=1: accept games built without v3 placement -- any game, and "
+        "a 2013+ season in which no game was placed (its wnba_stats_pbp release or crosswalk is missing)",
     )
     a = p.parse_args(argv)
+    if a.dataset == "pbp" and event_order.enabled() and not a.allow_v3_fallback:
+        # before the thread pool: a game that falls back raises inside its reshape and fails the season
+        # (BuildError names it); a game dated after the v3 release's latest game is exempted per season
+        v3_guard.fail_on_fallback()
     for season in range(a.start, a.end + 1):
         try:
             df = build_season(
