@@ -231,10 +231,10 @@ wnba_pbp_games <- function(y) {
       paste0("wnba/pbp/parquet/play_by_play_", y, ".parquet")
     )
 
-    # The Python build (python/wnba_data_build) is the espn_wnba_pbp publisher. This R
-    # rollback path writes the local files but uploads the pbp only with
-    # SDV_R_UPLOAD_PBP=1, so an R run cannot put R's array-order pbp over the
-    # Python release (the shots upload below is unchanged).
+    # The Python build (python/wnba_data_build) is the espn_wnba_pbp and espn_wnba_shots
+    # publisher. This R rollback path writes the local files but uploads the pbp, and the
+    # shots and shots manifest derived from it below, only with SDV_R_UPLOAD_PBP=1, so an
+    # R run cannot put R's array-order pbp or shots over the Python releases.
     if (identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")) {
       retry_rate <- purrr::rate_backoff(
         pause_base = 1,
@@ -338,24 +338,30 @@ wnba_pbp_games <- function(y) {
         msg_done = "Updated {y} ESPN WNBA Shots GitHub Release!"
       )
 
-      shots_retry_rate <- purrr::rate_backoff(
-        pause_base = 1,
-        pause_min = 1,
-        max_times = 5
-      )
-      purrr::insistently(
-        sportsdataversedata::sportsdataverse_save,
-        rate = shots_retry_rate,
-        quiet = FALSE
-      )(
-        data_frame = shots_df,
-        file_name = glue::glue("shots_{y}"),
-        sportsdataverse_type = "shots data",
-        release_tag = "espn_wnba_shots",
-        pkg_function = "wehoop::load_wnba_pbp()",
-        file_types = c("rds", "csv", "parquet"),
-        .token = Sys.getenv("GITHUB_PAT")
-      )
+      if (identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")) {
+        shots_retry_rate <- purrr::rate_backoff(
+          pause_base = 1,
+          pause_min = 1,
+          max_times = 5
+        )
+        purrr::insistently(
+          sportsdataversedata::sportsdataverse_save,
+          rate = shots_retry_rate,
+          quiet = FALSE
+        )(
+          data_frame = shots_df,
+          file_name = glue::glue("shots_{y}"),
+          sportsdataverse_type = "shots data",
+          release_tag = "espn_wnba_shots",
+          pkg_function = "wehoop::load_wnba_pbp()",
+          file_types = c("rds", "csv", "parquet"),
+          .token = Sys.getenv("GITHUB_PAT")
+        )
+      } else {
+        cli::cli_alert_info(
+          "Not uploading shots_{y} to espn_wnba_shots (set SDV_R_UPLOAD_PBP=1 to upload from R)"
+        )
+      }
 
       shots_manifest_path <- "wnba/shots/wnba_shots_in_data_repo.csv"
       ifelse(
@@ -539,7 +545,12 @@ sched_g <- sched_g %>%
 #                        dplyr::arrange(dplyr::desc(.data$date)), "wnba/wnba_games_in_data_repo.parquet")
 
 # --- Manifest upload (idempotent -- overwrites release asset on each run) ----
-tryCatch({
+# Gated with the shots upload above: the Python build publishes the espn_wnba_shots manifest.
+if (!identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")) {
+  cli::cli_alert_info(
+    "Not uploading wnba_shots_in_data_repo to espn_wnba_shots (set SDV_R_UPLOAD_PBP=1 to upload from R)"
+  )
+} else tryCatch({
   source(file.path("R", "manifest_upload_helper.R"), local = TRUE)
   upload_wnba_manifest(
     manifest_path        = "wnba/shots/wnba_shots_in_data_repo.csv",
