@@ -830,26 +830,31 @@ _SC_ARRAY_NUMBER = "__wnba_array_play_number"
 
 
 def _in_play_order(pbp: pl.DataFrame) -> pl.DataFrame:
-    """``pbp`` as the second-chance count must read it: plays numbered in ``order_index`` order.
+    """``pbp`` as the second-chance count must read it: plays numbered in ``order_index`` order, per game.
 
     sportsdataverse-py's ``nba_second_chance`` reads each game in ``game_play_number`` order (5c82945c,
     ``nba_second_chance._games``), which is ESPN's array position, not the placed order. The pbp data
     decides, not the ``SDV_PBP_EVENT_ORDER`` switch, so a box built in a separate run reads the same order
-    the pbp was built in: on every row whose ``order_source`` is set (a pbp built with ``v3_placement=True``:
-    ``v3_placement``, and the R1 / R2 and scores-kept fallbacks, whose
-    ``order_index`` is also the play order), ``game_play_number`` is replaced by ``order_index + 1``.
-    A frame without ``order_index`` / ``order_source``, or with no row whose ``order_source`` is set,
-    is returned itself (the same object), unchanged.
+    the pbp was built in. Like sdv-py's ``_sort_in_play_order`` the decision is per game: a game whose every
+    row has an ``order_source`` (a pbp built with ``v3_placement=True``: ``v3_placement`` and its
+    ``+resequenced`` form, and the R1 / R2 and scores-kept fallbacks, whose ``order_index`` is also the play
+    order) and a distinct, non-null ``order_index`` has ``game_play_number`` replaced by ``order_index + 1``.
+    Any other game (a partial or duplicated index, a null ``order_source``) keeps ESPN's numbering. A frame
+    without ``order_index`` / ``order_source`` or with no such game is returned itself (the same object).
     """
     if "order_index" not in pbp.columns or "order_source" not in pbp.columns:
         return pbp
-    ordered = pl.col("order_source").is_not_null() & pl.col("order_index").is_not_null()
-    if not pbp.select(ordered.any()).item():
+    game = pl.col("game_id") if "game_id" in pbp.columns else pl.lit(0)
+    idx = pl.col("order_index").cast(pl.Int64, strict=False)
+    usable = (pl.col("order_source").is_not_null() & idx.is_not_null()).all().over(game) & (
+        idx.n_unique().over(game) == pl.len().over(game)
+    )
+    if not pbp.select(usable.any()).item():
         return pbp
     dtype = pbp.schema["game_play_number"]
     return pbp.with_columns(
-        pl.when(ordered)
-        .then(pl.col("order_index").cast(pl.Int64) + 1)
+        pl.when(usable)
+        .then(idx + 1)
         .otherwise(pl.col("game_play_number").cast(pl.Int64))
         .cast(dtype)
         .alias("game_play_number")

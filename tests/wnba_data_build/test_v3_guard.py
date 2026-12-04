@@ -124,7 +124,7 @@ def _cli(tmp_path: Path, raw: Path, *extra: str) -> int:
 # --- the exemption boundary ----------------------------------------------------------------------
 
 
-def test_exemption_is_strictly_after_the_latest_v3_date():
+def test_exemption_is_the_latest_date_or_later_for_games_without_v3_rows():
     day = dt.timedelta(days=1)
     rel = _Releases(
         {
@@ -141,9 +141,10 @@ def test_exemption_is_strictly_after_the_latest_v3_date():
     ).with_columns(pl.col("start").str.to_datetime(time_zone="UTC"))
     assert v3_guard.latest_v3_date(rel.xw, rel.v3) == LATEST
     latest, exempt = v3_guard.exempt_games([1, 2, 3, 4, 5, 6, 7], rel.xw, rel.v3, sched)
-    # 2 is ON the latest date (not exempt); 5 starts 21:30 ET on Aug 1 (not exempt); 6 is 01:30 ET Aug 2;
+    # 2 is on the latest date but the release holds none of its rows (exempt); 5 starts in the evening ET of
+    # the latest date (exempt); 6 is after midnight ET (exempt); 4 is before the latest date (a real gap);
     # 7 has no date (not exempt)
-    assert (latest, exempt) == (LATEST, [3, 6])
+    assert (latest, exempt) == (LATEST, [2, 3, 5, 6])
 
 
 def test_no_v3_rows_exempts_nothing():
@@ -173,18 +174,26 @@ def test_the_exemption_filter_matches_both_sdv_py_messages(monkeypatch):
 
 def test_a_game_that_falls_back_fails_the_run(monkeypatch, order_on, pbp_standin, tmp_path):
     rel = _Releases(
-        {g: (_v3id(g), LATEST) for g in (1, 2, 3, 4)} | {5: (_v3id(5), LATEST)},
+        {g: (_v3id(g), LATEST) for g in (1, 2, 3, 4)}
+        | {5: (_v3id(5), LATEST - dt.timedelta(days=1))},
         [_v3id(g) for g in (1, 2, 3, 4)],
     ).install(monkeypatch)
     raw = _raw(tmp_path, {g: "2026-08-01T00:30Z" for g in (1, 2, 3, 4, 5)})
-    assert _cli(tmp_path, raw) == 1  # game 5 (dated on the latest v3 date) has no v3 rows
+    assert _cli(tmp_path, raw) == 1  # game 5 (dated before the latest v3 date) has no v3 rows
     assert not (tmp_path / "o").exists()
     # the season's releases were read once, before the pool, though five games asked
     assert rel.reads == {"xw": 1, "v3": 1}
 
 
 def test_the_failed_game_is_named(monkeypatch, order_on, pbp_standin, tmp_path):
-    _Releases({g: (_v3id(g), LATEST) for g in (1, 2, 5)}, [_v3id(1), _v3id(2)]).install(monkeypatch)
+    _Releases(
+        {
+            1: (_v3id(1), LATEST),
+            2: (_v3id(2), LATEST),
+            5: (_v3id(5), LATEST - dt.timedelta(days=1)),
+        },
+        [_v3id(1), _v3id(2)],
+    ).install(monkeypatch)
     raw = _raw(tmp_path, {g: "2026-08-01T00:30Z" for g in (1, 2, 5)})
     v3_guard.fail_on_fallback()
     with pytest.raises(BuildError, match=r"1 failed reshape\(s\) of 3.*5 \(V3PlacementWarning"):
@@ -390,3 +399,127 @@ def test_a_failed_raw_read_fails_the_season(monkeypatch, tmp_path):
 
 
 FUT = "2099-08-01T00:30Z"
+
+
+# --- round 2: the exemption is bounded and covers a partly-loaded last day -----------------------
+
+
+def _lag_releases():
+    day = dt.timedelta(days=1)
+    return _Releases(
+        {
+            1: (_v3id(1), LATEST),  # held by the release
+            2: (_v3id(2), LATEST),  # the latest date, no v3 rows yet
+            3: (_v3id(3), LATEST + 3 * day),  # at the default lag
+            4: (_v3id(4), LATEST + 4 * day),  # past it: a real gap
+            5: (_v3id(5), LATEST - day),  # before the latest date: a real gap
+        },
+        [_v3id(1)],
+    )
+
+
+def test_the_exemption_has_a_maximum_lag(monkeypatch):
+    rel = _lag_releases()
+    ids = [1, 2, 3, 4, 5]
+    monkeypatch.delenv(v3_guard.MAX_LAG_ENV, raising=False)
+    assert v3_guard.exempt_games(ids, rel.xw, rel.v3, pl.DataFrame()) == (LATEST, [2, 3])
+    monkeypatch.setenv(v3_guard.MAX_LAG_ENV, "1")
+    assert v3_guard.exempt_games(ids, rel.xw, rel.v3, pl.DataFrame())[1] == [2]
+    monkeypatch.setenv(v3_guard.MAX_LAG_ENV, "not a number")  # falls back to the default of 3
+    assert v3_guard.exempt_games(ids, rel.xw, rel.v3, pl.DataFrame())[1] == [2, 3]
+    assert v3_guard.exempt_games(ids, rel.xw, rel.v3, pl.DataFrame(), max_lag=0)[1] == [2]
+
+
+def test_a_game_with_v3_rows_is_never_exempt():
+    rel = _lag_releases()
+    assert 1 not in v3_guard.exempt_games([1], rel.xw, rel.v3, pl.DataFrame())[1]
+
+
+def test_a_same_day_game_without_v3_rows_passes_the_run(
+    monkeypatch, order_on, pbp_standin, tmp_path
+):
+    _Releases({1: (_v3id(1), LATEST), 2: (_v3id(2), LATEST)}, [_v3id(1)]).install(monkeypatch)
+    raw = _raw(tmp_path, {1: "2026-08-01T00:30Z", 2: "2026-08-01T00:30Z"})
+    with pytest.warns(V3PlacementWarning, match="ESPN 2"):
+        assert _cli(tmp_path, raw) == 0
+
+
+def test_a_game_past_the_lag_fails_the_run(monkeypatch, order_on, pbp_standin, tmp_path):
+    day = dt.timedelta(days=1)
+    _Releases({1: (_v3id(1), LATEST), 4: (_v3id(4), LATEST + 4 * day)}, [_v3id(1)]).install(
+        monkeypatch
+    )
+    raw = _raw(tmp_path, {1: "2026-08-01T00:30Z", 4: "2026-08-01T00:30Z"})
+    assert _cli(tmp_path, raw) == 1
+    assert not (tmp_path / "o").exists()
+
+
+# --- round 2: raw reads retry every transport failure and the rate limit -------------------------
+
+
+def test_http_retries_a_truncated_or_undecodable_body(monkeypatch):
+    import requests
+
+    calls, sleeps = _requests(
+        monkeypatch,
+        [
+            requests.exceptions.ChunkedEncodingError("short"),
+            requests.exceptions.ContentDecodingError("gzip"),
+            _Resp(200, b"ok"),
+        ],
+    )
+    assert ingest._http_get_bytes("https://x/y") == b"ok"
+    assert len(calls) == 3 and sleeps == [2.0, 4.0]
+
+
+def test_http_does_not_retry_a_malformed_request(monkeypatch):
+    import requests
+
+    calls, sleeps = _requests(monkeypatch, [requests.exceptions.InvalidURL("bad")])
+    with pytest.raises(requests.exceptions.InvalidURL):
+        ingest._http_get_bytes("https://x/y")
+    assert len(calls) == 1 and sleeps == []
+
+
+def test_http_caps_retry_after(monkeypatch):
+    calls, sleeps = _requests(
+        monkeypatch, [_Resp(429, headers={"Retry-After": "86400"}), _Resp(200, b"ok")]
+    )
+    assert ingest._http_get_bytes("https://x/y") == b"ok"
+    assert sleeps == [ingest._MAX_RETRY_WAIT] == [120.0]
+
+
+def test_http_waits_out_a_rate_limited_403(monkeypatch):
+    now = 1_000_000.0
+    reset = {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(now) + 45)}
+    calls, sleeps = _requests(
+        monkeypatch,
+        [
+            _Resp(403, headers=reset),
+            _Resp(403, b'{"message": "API rate limit exceeded for 1.2.3.4"}'),
+            _Resp(200, b"ok"),
+        ],
+    )
+    monkeypatch.setattr(ingest.time, "time", lambda: now)
+    assert ingest._http_get_bytes("https://api.github.com/x") == b"ok"
+    assert len(calls) == 3
+    assert sleeps == [45.0, 4.0]  # to the reset; then no reset header: the exponential backoff
+
+
+def test_http_caps_the_rate_limit_reset_wait(monkeypatch):
+    now = 1_000_000.0
+    reset = {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(now) + 3600)}
+    calls, sleeps = _requests(monkeypatch, [_Resp(403, headers=reset), _Resp(200, b"ok")])
+    monkeypatch.setattr(ingest.time, "time", lambda: now)
+    assert ingest._http_get_bytes("https://api.github.com/x") == b"ok"
+    assert sleeps == [ingest._MAX_RETRY_WAIT]
+
+
+def test_http_a_403_that_is_not_the_rate_limit_raises_at_once(monkeypatch):
+    calls, sleeps = _requests(
+        monkeypatch,
+        [_Resp(403, b'{"message": "Resource not accessible"}', {"X-RateLimit-Remaining": "4999"})],
+    )
+    with pytest.raises(ingest.RawFetchError, match="HTTP 403"):
+        ingest._http_get_bytes("https://api.github.com/x")
+    assert len(calls) == 1 and sleeps == []

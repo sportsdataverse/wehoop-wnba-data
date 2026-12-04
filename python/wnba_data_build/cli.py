@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 
 from wnba_data_build import event_order, publish, v3_guard
 from wnba_data_build._logging import get_logger
@@ -10,6 +11,14 @@ from wnba_data_build.build import BuildError, build_season
 from wnba_data_build.config import REGISTRY
 
 log = get_logger()
+
+
+ALLOW_FAILED_ENV = "WEHOOP_WNBA_ALLOW_FAILED_GAMES"
+
+
+def parse_game_ids(text: str | None) -> list[int]:
+    """Game ids from a comma / whitespace separated string; a non-integer token is a ``ValueError``."""
+    return [int(t) for t in (text or "").replace(",", " ").split()]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -53,7 +62,21 @@ def main(argv: list[str] | None = None) -> int:
         help="pbp with SDV_PBP_EVENT_ORDER=1: accept games built without v3 placement -- any game, and "
         "a 2013+ season in which no game was placed (its wnba_stats_pbp release or crosswalk is missing)",
     )
+    p.add_argument(
+        "--allow-failed-games",
+        default=None,
+        metavar="ID[,ID]",
+        help="per-game datasets: ESPN game ids that may fail to read or reshape without failing the season "
+        f"(logged, left out of the output; a permanently bad payload otherwise blocks the season). Also read "
+        f"from {ALLOW_FAILED_ENV}. Off by default; any other failing game still fails the season.",
+    )
     a = p.parse_args(argv)
+    try:
+        failed_ok = parse_game_ids(a.allow_failed_games) + parse_game_ids(
+            os.environ.get(ALLOW_FAILED_ENV)
+        )
+    except ValueError as exc:
+        p.error(f"--allow-failed-games / {ALLOW_FAILED_ENV} must be game ids: {exc}")
     if a.dataset == "pbp" and event_order.enabled() and not a.allow_v3_fallback:
         # before the thread pool: a game that falls back raises inside its reshape and fails the season
         # (BuildError names it); a game dated after the v3 release's latest game is exempted per season
@@ -73,6 +96,7 @@ def main(argv: list[str] | None = None) -> int:
                 fill_alt=a.fill_alt,
                 allow_empty=a.allow_empty,
                 allow_v3_fallback=a.allow_v3_fallback,
+                allow_failed_games=failed_ok,
             )
         except BuildError as exc:
             # stop here: later seasons are not built, and this one was not written

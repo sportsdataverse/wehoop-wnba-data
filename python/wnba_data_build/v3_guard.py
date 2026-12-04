@@ -9,14 +9,18 @@ falls back fails the season (``build.BuildError`` names it) instead of publishin
 * :func:`prefetch` reads the season's crosswalk and v3 release once, serially, before the thread pool, and
   pins both in sdv-py's per-process caches, so the per-game reads share one read (the caches are not locked,
   and a missing release is not cached, so the pool would otherwise read it once per game).
-* :func:`exempt_games` names the one fallback that is not an error: a game dated after the latest game the
-  v3 release holds (the release is a day behind ESPN). :func:`allow_fallback_for` lets those warn instead
-  of raise; the daily rebuilds the whole current season, so they are placed on the next day's run.
+* :func:`exempt_games` names the one fallback that is not an error: a game with no rows in the v3 release,
+  dated on or after the latest game date the release holds and at most ``SDV_PBP_V3_EXEMPT_MAX_LAG_DAYS``
+  (default 3) days after it (the release is a day behind ESPN, and may hold only part of its last day).
+  :func:`allow_fallback_for` lets those warn instead of raise; the daily rebuilds the whole current season,
+  so they are placed on the next day's run. A game further behind the release, or dated before its latest
+  date, that has no v3 rows is a real gap and fails the season.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import os
 import re
 import warnings
 from collections import OrderedDict
@@ -28,6 +32,10 @@ from wnba_data_build._logging import get_logger
 
 log = get_logger()
 
+#: Days after the v3 release's latest game date that a game without v3 rows may still be exempt (env override).
+MAX_LAG_ENV = "SDV_PBP_V3_EXEMPT_MAX_LAG_DAYS"
+DEFAULT_MAX_LAG_DAYS = 3
+
 #: The sdv-py league key and the crosswalk's v3 game id column.
 LEAGUE = "wnba"
 V3_ID = f"{LEAGUE}_game_id"
@@ -35,6 +43,8 @@ V3_ID = f"{LEAGUE}_game_id"
 
 def fail_on_fallback() -> None:
     """Make every ``V3PlacementWarning`` an error for the rest of the process (all threads)."""
+    # The warning filters are process-global on CPython 3.11-3.13, so the build's worker threads see this
+    # filter. A free-threaded build (3.14t) makes them context-local: out of scope, the build runs on 3.12.
     from sportsdataverse.errors import V3PlacementWarning
 
     warnings.simplefilter("error", V3PlacementWarning)
@@ -106,18 +116,47 @@ def game_dates(
     return {g: d for g, d in out.items() if g in wanted}
 
 
-def exempt_games(
-    game_ids: Iterable[int], xw: pl.DataFrame, v3: pl.DataFrame, schedule: pl.DataFrame
-) -> tuple[dt.date | None, list[int]]:
-    """The games dated after the v3 release's latest game date (none when the release has no game).
+def max_lag_days() -> int:
+    """The exemption's maximum lag in days (``SDV_PBP_V3_EXEMPT_MAX_LAG_DAYS``, default 3; bad value: default)."""
+    try:
+        return max(0, int(os.environ.get(MAX_LAG_ENV, DEFAULT_MAX_LAG_DAYS)))
+    except ValueError:
+        return DEFAULT_MAX_LAG_DAYS
 
-    A game on the latest date itself is not exempt, and neither is a game with no known date.
+
+def _espn_ids_with_v3_rows(xw: pl.DataFrame, v3: pl.DataFrame) -> set[int]:
+    """The ESPN ids of the games that have rows in the v3 release."""
+    if not xw.height or not v3.height or not {V3_ID, "espn_game_id"} <= set(xw.columns):
+        return set()
+    have = v3.select(pl.col("game_id").alias(V3_ID)).unique()
+    hit = xw.join(have, on=V3_ID, how="semi")
+    return set(hit.select(pl.col("espn_game_id").cast(pl.Int64)).drop_nulls().to_series().to_list())
+
+
+def exempt_games(
+    game_ids: Iterable[int],
+    xw: pl.DataFrame,
+    v3: pl.DataFrame,
+    schedule: pl.DataFrame,
+    *,
+    max_lag: int | None = None,
+) -> tuple[dt.date | None, list[int]]:
+    """The games the v3 release has not caught up with: no v3 rows, dated within ``max_lag`` days of it.
+
+    A game is exempt when it has no rows in the v3 release and its date is on or after the release's latest
+    game date (the release may hold only some of that day's games) and at most ``max_lag`` days after it
+    (default :func:`max_lag_days`). A game dated before the latest date, a game further behind, and a game
+    with no known date are not exempt. None when the release holds no game.
     """
     latest = latest_v3_date(xw, v3)
     if latest is None:
         return None, []
+    lag = dt.timedelta(days=max_lag_days() if max_lag is None else max_lag)
+    held = _espn_ids_with_v3_rows(xw, v3)
     dates = game_dates(game_ids, xw, schedule)
-    return latest, sorted(g for g, d in dates.items() if d > latest)
+    return latest, sorted(
+        g for g, d in dates.items() if latest <= d <= latest + lag and g not in held
+    )
 
 
 def allow_fallback_for(season: int, game_ids: Iterable[int]) -> None:
@@ -134,7 +173,7 @@ def allow_fallback_for(season: int, game_ids: Iterable[int]) -> None:
 
 
 def prepare(season: int, game_ids: list[int], schedule: pl.DataFrame) -> list[int]:
-    """Prefetch the season's v3 inputs and exempt the games dated after the release; returns them."""
+    """Prefetch the season's v3 inputs and exempt the games the release has not caught up with; returns them."""
     from sportsdataverse.basketball.espn_v3_placement import FIRST_V3_SEASON
 
     if season < FIRST_V3_SEASON:
@@ -151,11 +190,14 @@ def prepare(season: int, game_ids: list[int], schedule: pl.DataFrame) -> list[in
     )
     if exempt:
         log.warning(
-            "pbp %s: %d game(s) dated after the v3 release's latest game date %s may build without v3 "
-            "placement (R1 / R2) and are placed on the next daily rebuild: %s",
+            "pbp %s: %d game(s) with no v3 rows, dated %s or up to %d day(s) later (the v3 release's latest "
+            "game date; %s), may build without v3 placement (R1 / R2) and are placed on the next daily "
+            "rebuild: %s",
             season,
             len(exempt),
             latest,
+            max_lag_days(),
+            MAX_LAG_ENV,
             ", ".join(map(str, exempt)),
         )
         allow_fallback_for(season, exempt)

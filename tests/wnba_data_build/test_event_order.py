@@ -252,7 +252,9 @@ def test_a_season_without_games_needs_allow_empty(tmp_path):
 )
 def test_allow_empty_refuses_a_season_whose_games_have_started(tmp_path, start):
     raw = _raw(tmp_path, {1: False, 2: False}, (), starts={2: start})
-    with pytest.raises(BuildError, match=r"1 scheduled game\(s\) have started.*First: 2 "):
+    with pytest.raises(
+        BuildError, match=r"1 scheduled game\(s\) started more than 12 h before.*First: 2 "
+    ):
         build_season("team_box", 2026, base=tmp_path / "out", raw_root=raw, allow_empty=True)
     assert not (tmp_path / "out").exists()
 
@@ -264,14 +266,14 @@ def test_allow_empty_boundary_is_the_start_time():
         {"game_id": [7], "game_json": [False], "start": ["2026-05-16T19:00Z"]}
     ).with_columns(pl.col("start").str.to_datetime(time_zone="UTC"))
     at = dt.datetime(2026, 5, 16, 19, 0, tzinfo=dt.timezone.utc)
-    build._check_not_started("pbp", 2026, sched, now=at - dt.timedelta(seconds=1))
-    with pytest.raises(BuildError, match="have started"):
-        build._check_not_started("pbp", 2026, sched, now=at)
+    build._check_not_started("pbp", 2026, sched, now=at - dt.timedelta(seconds=1), grace_hours=0)
+    with pytest.raises(BuildError, match="started more than"):
+        build._check_not_started("pbp", 2026, sched, now=at, grace_hours=0)
 
 
 def test_a_missing_schedule_is_never_an_empty_season(tmp_path):
     (tmp_path / "raw" / "wnba").mkdir(parents=True)
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(BuildError, match="cannot read the raw season schedule"):
         build_season(
             "team_box", 2026, base=tmp_path / "out", raw_root=tmp_path / "raw", allow_empty=True
         )
@@ -310,3 +312,137 @@ def test_cli_exits_non_zero_on_a_failed_season(monkeypatch, tmp_path):
         ]
     )
     assert rc == 0
+
+
+# --- round 2: opt-in per-game escape, schedule not there yet, start grace, per-game order ---------
+
+
+def _game_set(monkeypatch, tmp_path, *, bad=(2, 3)):
+    """Games 1..3 with a payload for 1 and 3 only; 3's reshape raises: 2 is unreadable, 3 fails."""
+    raw = _raw(tmp_path, {1: True, 2: True, 3: True}, (1, 3))
+
+    def reshape(final, *, season, game_id):
+        if game_id == 3:
+            raise TypeError("boom")
+        return _one_row(final, season=season, game_id=game_id)
+
+    monkeypatch.setitem(reshapers.SEASON_POSTPROCESS, "team_box", lambda out, base: out)
+    monkeypatch.setitem(reshapers.RESHAPERS, "team_box", reshape)
+    return raw
+
+
+def test_allow_failed_games_is_off_by_default_and_leaves_only_the_named_games_out(
+    monkeypatch, tmp_path
+):
+    raw = _game_set(monkeypatch, tmp_path)
+    warned: list[str] = []
+    monkeypatch.setattr(build.log, "warning", lambda msg, *a: warned.append(msg % a))
+    out_dir = tmp_path / "out"
+    with pytest.raises(BuildError, match=r"1 game\(s\) with no readable payload and 1 failed"):
+        build_season("team_box", 2026, base=out_dir, raw_root=raw)
+    # naming one of the two still fails the season, and names the other
+    with pytest.raises(
+        BuildError, match=r"0 game\(s\) with no readable payload and 1 failed.*3 \(TypeError"
+    ):
+        build_season("team_box", 2026, base=out_dir, raw_root=raw, allow_failed_games=[2])
+    assert not out_dir.exists()
+    out = build_season("team_box", 2026, base=out_dir, raw_root=raw, allow_failed_games=[2, 3])
+    assert out["game_id"].to_list() == [1]
+    assert any("game 2 failed" in w for w in warned) and any("game 3 failed" in w for w in warned)
+
+
+def test_the_cli_flag_and_env_name_the_games(monkeypatch, tmp_path):
+    raw = _game_set(monkeypatch, tmp_path)
+    argv = ["--dataset", "team_box", "-s", "2026", "-e", "2026", "--raw-root", str(raw)]
+    assert cli.main([*argv, "--base", str(tmp_path / "a")]) == 1
+    assert cli.main([*argv, "--base", str(tmp_path / "b"), "--allow-failed-games", "2,3"]) == 0
+    monkeypatch.setenv(cli.ALLOW_FAILED_ENV, "2 3")
+    assert cli.main([*argv, "--base", str(tmp_path / "c")]) == 0
+    monkeypatch.setenv(cli.ALLOW_FAILED_ENV, "two")
+    with pytest.raises(SystemExit):
+        cli.main([*argv, "--base", str(tmp_path / "d")])
+    assert cli.parse_game_ids(None) == [] and cli.parse_game_ids("1, 2,3") == [1, 2, 3]
+
+
+def test_the_start_grace_covers_a_game_night():
+    import datetime as dt
+
+    start = dt.datetime(2026, 10, 20, 23, 30, tzinfo=dt.timezone.utc)
+    sched = pl.DataFrame({"game_id": [7], "game_json": [False], "start": [start]})
+    hour = dt.timedelta(hours=1)
+    # the ~07:00 UTC daily after a 23:30 UTC start (7.5 h): final.json may not be scraped yet
+    build._check_not_started("pbp", 2026, sched, now=start + 7 * hour + dt.timedelta(minutes=30))
+    build._check_not_started("pbp", 2026, sched, now=start + 12 * hour - dt.timedelta(seconds=1))
+    with pytest.raises(BuildError, match="started more than 12 h before"):
+        build._check_not_started("pbp", 2026, sched, now=start + 12 * hour)
+    # a game with no start time never gets the grace
+    nostart = pl.DataFrame(
+        {"game_id": [8], "game_json": [False], "start": [None]},
+        schema_overrides={"start": pl.Datetime("us", "UTC")},
+    )
+    with pytest.raises(BuildError, match="no start time"):
+        build._check_not_started("pbp", 2026, nostart, now=start)
+
+
+def test_the_start_grace_follows_the_env(monkeypatch):
+    import datetime as dt
+
+    start = dt.datetime(2026, 10, 20, 23, 30, tzinfo=dt.timezone.utc)
+    sched = pl.DataFrame({"game_id": [7], "game_json": [False], "start": [start]})
+    monkeypatch.setenv(build.START_GRACE_ENV, "1")
+    with pytest.raises(BuildError, match="started more than 1 h before"):
+        build._check_not_started("pbp", 2026, sched, now=start + dt.timedelta(hours=2))
+
+
+def _many_games():
+    placed = _fixture(401856909)
+    gid = placed.schema["game_id"]
+    return placed, [
+        placed.with_columns((pl.col("game_id").cast(pl.Int64) + k).cast(gid).alias("game_id"))
+        for k in (0, 1, 2, 3)
+    ]
+
+
+def test_in_play_order_is_decided_per_game():
+    placed, (ok, partial, dup, nulled) = _many_games()
+    assert placed["order_index"].n_unique() == placed.height  # the fixture is a fully placed game
+    partial = partial.with_columns(
+        pl.when(pl.int_range(pl.len()) == 0)
+        .then(None)
+        .otherwise(pl.col("order_source"))
+        .alias("order_source")
+    )
+    dup = dup.with_columns(
+        pl.when(pl.int_range(pl.len()) == 1)
+        .then(pl.col("order_index").first())
+        .otherwise(pl.col("order_index"))
+        .alias("order_index")
+    )
+    nulled = nulled.with_columns(
+        pl.when(pl.int_range(pl.len()) == 2)
+        .then(None)
+        .otherwise(pl.col("order_index"))
+        .alias("order_index")
+    )
+    frame = pl.concat([ok, partial, dup, nulled])
+    out = reshapers._in_play_order(frame)
+    n = placed.height
+    assert out.height == frame.height and out["id"].to_list() == frame["id"].to_list()
+    got = out["game_play_number"].to_list()
+    assert got[:n] == [i + 1 for i in ok["order_index"].to_list()]  # the whole game is placed
+    # a null order_source, a duplicated index and a null index each keep ESPN's numbering for their game
+    assert got[n:] == frame["game_play_number"].to_list()[n:]
+    assert out.schema == frame.schema
+
+
+def test_in_play_order_returns_the_frame_when_no_game_qualifies():
+    _, (a, b, _c, _d) = _many_games()
+    frame = pl.concat(
+        [
+            a.with_columns(pl.lit(None, pl.String).alias("order_source")),
+            b.with_columns(
+                pl.lit(None, pl.Int64).cast(a.schema["order_index"]).alias("order_index")
+            ),
+        ]
+    )
+    assert reshapers._in_play_order(frame) is frame

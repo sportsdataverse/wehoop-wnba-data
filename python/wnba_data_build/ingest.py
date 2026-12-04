@@ -97,13 +97,36 @@ def _http_retries() -> tuple[int, float]:
     return retries, backoff
 
 
+#: Longest single wait between attempts (a server's ``Retry-After`` / rate-limit reset is capped to this).
+_MAX_RETRY_WAIT = 120.0
+
+
+def _is_rate_limited(resp) -> bool:
+    """A GitHub API 403 caused by the rate limit (not an entitlement 403)."""
+    headers = resp.headers or {}
+    if str(headers.get("X-RateLimit-Remaining", "")).strip() == "0":
+        return True
+    body = getattr(resp, "content", b"") or b""
+    return b"rate limit" in body[:4096].lower()
+
+
+def _rate_limit_wait(resp, floor: float) -> float:
+    """Seconds to wait for a rate-limited 403: until ``X-RateLimit-Reset`` (capped), never below ``floor``."""
+    reset = str((resp.headers or {}).get("X-RateLimit-Reset", ""))
+    if reset.isdigit():
+        return min(_MAX_RETRY_WAIT, max(floor, float(reset) - time.time()))
+    return floor
+
+
 def _http_get_bytes(url: str) -> bytes | None:
     """GET ``url`` -> bytes; ``None`` only for a 404 (the resource is missing).
 
-    A 429, a 5xx, a timeout or a dropped connection is retried with exponential backoff
+    A 429, a 5xx, a rate-limited 403, a timeout or any transport failure (a dropped connection, a
+    truncated chunked body, an undecodable body) is retried with exponential backoff
     (``WEHOOP_WNBA_HTTP_RETRIES`` retries, default 4, from ``WEHOOP_WNBA_HTTP_BACKOFF`` seconds, default 2;
-    a 429's numeric ``Retry-After`` is honoured when longer). Any other status, or the last retry
-    failing, raises :class:`RawFetchError`: a failed read is never reported as a missing one.
+    a numeric ``Retry-After`` or the rate-limit reset is honoured when longer, capped at
+    ``_MAX_RETRY_WAIT``). Any other status (including a 403 that is not the rate limit), or the last
+    retry failing, raises :class:`RawFetchError`: a failed read is never reported as a missing one.
     """
     import requests
 
@@ -114,10 +137,17 @@ def _http_get_bytes(url: str) -> bytes | None:
     retries, backoff = _http_retries()
     last: Exception | None = None
     for attempt in range(retries + 1):
-        wait = backoff * 2**attempt
+        wait = min(_MAX_RETRY_WAIT, backoff * 2**attempt)
         try:
             resp = requests.get(url, headers=headers, timeout=60)
-        except (requests.Timeout, requests.ConnectionError) as e:
+        except (
+            requests.exceptions.InvalidURL,
+            requests.exceptions.MissingSchema,
+            requests.exceptions.InvalidSchema,
+        ):
+            raise  # a malformed request cannot succeed on retry
+        except requests.RequestException as e:
+            # Timeout, ConnectionError, ChunkedEncoding, ContentDecoding
             last = e
         else:
             if resp.status_code == 200:
@@ -125,11 +155,14 @@ def _http_get_bytes(url: str) -> bytes | None:
             if resp.status_code == 404:
                 return None
             last = RawFetchError(f"GET {url}: HTTP {resp.status_code}")
-            if resp.status_code not in _RETRY_STATUS:
+            if resp.status_code == 403 and _is_rate_limited(resp):
+                wait = _rate_limit_wait(resp, wait)
+            elif resp.status_code not in _RETRY_STATUS:
                 raise last
-            after = resp.headers.get("Retry-After", "")
-            if after.isdigit():
-                wait = max(wait, float(after))
+            else:
+                after = resp.headers.get("Retry-After", "")
+                if after.isdigit():
+                    wait = min(_MAX_RETRY_WAIT, max(wait, float(after)))
         if attempt < retries:
             time.sleep(wait)
     raise RawFetchError(f"GET {url}: failed after {retries + 1} attempt(s): {last!r}") from last

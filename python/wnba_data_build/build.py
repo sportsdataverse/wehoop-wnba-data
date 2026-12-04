@@ -17,7 +17,9 @@ and still exited 0.)
 from __future__ import annotations
 
 import datetime as dt
+import os
 import time
+from collections.abc import Iterable
 from pathlib import Path
 
 import polars as pl
@@ -32,6 +34,10 @@ log = get_logger()
 _PROGRESS_EVERY = 250
 # How many failed game ids a BuildError names.
 _SHOW_FAILED = 10
+#: Hours after a game's scheduled start before an empty season (no game_json yet) counts as a broken
+#: scrape: the daily runs ~07:00 UTC, and a late game's final.json may not be scraped by then.
+START_GRACE_ENV = "WEHOOP_WNBA_START_GRACE_HOURS"
+DEFAULT_START_GRACE_HOURS = 12.0
 
 
 class BuildError(RuntimeError):
@@ -52,6 +58,7 @@ def build_season(
     fill_alt: bool = False,
     allow_empty: bool = False,
     allow_v3_fallback: bool = False,
+    allow_failed_games: Iterable[int] = (),
 ) -> pl.DataFrame:
     """Build one dataset/season from the raw checkout: reshape, union, write, (opt) publish.
 
@@ -81,18 +88,22 @@ def build_season(
             v3-era season (2013+) in which no game was placed by the v3 order
             (the v3 release or the crosswalk is missing for the season). The
             per-game check (a game that builds without v3 placement fails the
-            season, unless it is dated after the v3 release's latest game) is
+            season, unless ``v3_guard.exempt_games`` exempts it: no v3 rows, within the lag) is
             ``cli.main``'s error filter, which this flag also turns off.
+        allow_failed_games: Per-game datasets -- ESPN game ids that may fail to read (no readable
+            payload) or reshape without failing the season: each is logged and left out of the output.
+            Off by default (empty): a bad game fails the season, which keeps the previous release up.
+            Any other failing game still fails it.
 
     Returns:
         pl.DataFrame: The built season frame, or an empty frame for an allowed empty season.
 
     Raises:
-        BuildError: A game failed (no readable payload, or its reshape raised),
+        BuildError: A game failed (no readable payload, or its reshape raised) and is not in
+            ``allow_failed_games``, the raw season schedule cannot be read,
             no game reshaped, the season has no games and ``allow_empty`` is
             False or a scheduled game has already started, or (event order on)
             a v3-era season placed no game.
-        FileNotFoundError: The raw season schedule cannot be read.
 
     Example:
         Quick start::
@@ -171,7 +182,13 @@ def build_season(
             time.monotonic() - started,
         )
         return out
-    game_ids = ingest.season_game_ids(season, raw_root=root, require_schedule=True)
+    try:
+        game_ids = ingest.season_game_ids(season, raw_root=root, require_schedule=True)
+    except (FileNotFoundError, ingest.RawFetchError) as exc:
+        raise BuildError(
+            f"{dataset} {season}: cannot read the raw season schedule ({exc}); it does not exist yet or "
+            "the read failed. Nothing built"
+        ) from exc
     if not game_ids:
         if not allow_empty:
             raise BuildError(
@@ -229,6 +246,17 @@ def build_season(
             frames.append(frame)
         if n % _PROGRESS_EVERY == 0:
             log.info("%s %s: %d/%d games collected", dataset, season, n, len(game_ids))
+    allowed = {int(g) for g in allow_failed_games}
+    if allowed:
+        for g in [g for g in missing if g in allowed] + [g for g, _ in failed if g in allowed]:
+            log.warning(
+                "%s %s: game %s failed to build and is left out of the season (--allow-failed-games)",
+                dataset,
+                season,
+                g,
+            )
+        missing = [g for g in missing if g not in allowed]
+        failed = [(g, e) for g, e in failed if g not in allowed]
     if missing or failed:
         detail = [f"{g} (no readable payload)" for g in missing] + [f"{g} ({e})" for g, e in failed]
         raise BuildError(
@@ -267,24 +295,38 @@ def build_season(
 
 
 def _check_not_started(
-    dataset: str, season: int, schedule: pl.DataFrame, *, now: dt.datetime | None = None
+    dataset: str,
+    season: int,
+    schedule: pl.DataFrame,
+    *,
+    now: dt.datetime | None = None,
+    grace_hours: float | None = None,
 ) -> None:
     """Fail an empty season (no ``game_json`` game) in which a scheduled game has already started.
 
-    ``--allow-empty`` is for a season that has not started. A game whose start is at or before ``now``
-    (UTC), or that has no parseable start, and has no payload means the raw scrape is behind or broken,
-    which must not publish as an empty season.
+    ``--allow-empty`` is for a season that has not started. A game whose start is more than ``grace_hours``
+    before ``now`` (UTC; default ``WEHOOP_WNBA_START_GRACE_HOURS``, 12: the daily runs ~07:00 UTC, before a late
+    game's final.json is scraped), or that has no parseable start, and has no payload means the raw scrape
+    is behind or broken, which must not publish as an empty season.
     """
     now = now or dt.datetime.now(dt.timezone.utc)
+    if grace_hours is None:
+        try:
+            grace_hours = max(
+                0.0, float(os.environ.get(START_GRACE_ENV, DEFAULT_START_GRACE_HOURS))
+            )
+        except ValueError:
+            grace_hours = DEFAULT_START_GRACE_HOURS
+    cutoff = now - dt.timedelta(hours=grace_hours)
     started = schedule.filter(
-        pl.col("start").is_null() | (pl.col("start") <= pl.lit(now, pl.Datetime("us", "UTC")))
+        pl.col("start").is_null() | (pl.col("start") <= pl.lit(cutoff, pl.Datetime("us", "UTC")))
     )
     if started.height:
         first = started.sort("start", nulls_last=True).head(_SHOW_FAILED)
         raise BuildError(
-            f"{dataset} {season}: no game_json games, but {started.height} scheduled game(s) have "
-            f"started by {now:%Y-%m-%d %H:%MZ} or have no start time; --allow-empty covers only a "
-            "season that has not started. First: "
+            f"{dataset} {season}: no game_json games, but {started.height} scheduled game(s) started "
+            f"more than {grace_hours:g} h before {now:%Y-%m-%d %H:%MZ} or have no start time; "
+            "--allow-empty covers only a season that has not started. First: "
             + "; ".join(f"{g} ({s})" for g, s in first.select("game_id", "start").iter_rows())
         )
 
@@ -296,8 +338,8 @@ def _check_v3_placement(out: pl.DataFrame, season: int, *, allow_fallback: bool)
     posted scores stays in array order). Each game that falls back for want of
     v3 rows or a crosswalk row raises sdv-py's ``V3PlacementWarning`` as an error
     under ``cli.main`` (``v3_guard.fail_on_fallback``), which fails the season
-    before this check, unless the game is dated after the v3 release's latest
-    game. A season with rebuilt games and no placed game means the season's v3
+    before this check, unless ``v3_guard.exempt_games`` exempts it (no v3 rows, within
+    the lag of the v3 release's latest game date). A season with rebuilt games and no placed game means the season's v3
     release or crosswalk was missing, which must not pass silently either.
     """
     from sportsdataverse.basketball.espn_order_repairs import SOURCE_V3
