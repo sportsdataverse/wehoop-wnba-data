@@ -106,10 +106,20 @@ def _read_season_schedule(season: int, root: Path | str) -> pl.DataFrame | None:
     return pl.read_parquet(io.BytesIO(body))
 
 
-def season_game_ids(season: int, *, raw_root: str | Path | None = None) -> list[int]:
-    """Game ids for ``season`` that have a final.json (R: ``game_json == TRUE``)."""
-    df = _read_season_schedule(season, _resolve_root(raw_root))
+def season_game_ids(
+    season: int, *, raw_root: str | Path | None = None, require_schedule: bool = False
+) -> list[int]:
+    """Game ids for ``season`` that have a final.json (R: ``game_json == TRUE``).
+
+    An unreadable season schedule is ``[]``, or with ``require_schedule`` a
+    ``FileNotFoundError`` (a schedule the build cannot read is a failed read,
+    not a season without games).
+    """
+    root = _resolve_root(raw_root)
+    df = _read_season_schedule(season, root)
     if df is None:
+        if require_schedule:
+            raise FileNotFoundError(f"no readable raw season schedule for {season} under {root}")
         return []
     df = df.filter(pl.col("game_json") == True)  # noqa: E712
     return df.get_column("game_id").cast(pl.Int64).to_list()

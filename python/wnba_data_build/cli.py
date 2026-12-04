@@ -6,7 +6,7 @@ import argparse
 
 from wnba_data_build import publish
 from wnba_data_build._logging import get_logger
-from wnba_data_build.build import build_season
+from wnba_data_build.build import BuildError, build_season
 from wnba_data_build.config import REGISTRY
 
 log = get_logger()
@@ -41,20 +41,39 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="skip the release season-contiguity check after --publish (a backfill filling a hole season by season)",
     )
+    p.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="per-game datasets: a season whose raw schedule has no game_json games yet (pre-season) "
+        "builds nothing and exits 0 instead of failing",
+    )
+    p.add_argument(
+        "--allow-v3-fallback",
+        action="store_true",
+        help="pbp with SDV_PBP_EVENT_ORDER=1: accept a 2013+ season in which no game was placed by the "
+        "v3 order (its wnba_stats_pbp release or crosswalk is missing)",
+    )
     a = p.parse_args(argv)
     for season in range(a.start, a.end + 1):
-        df = build_season(
-            a.dataset,
-            season,
-            base=a.base,
-            raw_root=a.raw_root,
-            publish_release=a.publish,
-            dry_run=a.dry_run,
-            from_archive=a.from_archive,
-            archive_root=a.archive_root,
-            stats_root=a.stats_root,
-            fill_alt=a.fill_alt,
-        )
+        try:
+            df = build_season(
+                a.dataset,
+                season,
+                base=a.base,
+                raw_root=a.raw_root,
+                publish_release=a.publish,
+                dry_run=a.dry_run,
+                from_archive=a.from_archive,
+                archive_root=a.archive_root,
+                stats_root=a.stats_root,
+                fill_alt=a.fill_alt,
+                allow_empty=a.allow_empty,
+                allow_v3_fallback=a.allow_v3_fallback,
+            )
+        except BuildError as exc:
+            # stop here: later seasons are not built, and this one was not written
+            log.error("%s", exc)
+            return 1
         log.info("%s %s: season complete -- %d rows", a.dataset, season, df.height)
     if a.publish and not a.allow_gaps:
         try:

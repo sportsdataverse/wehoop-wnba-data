@@ -144,7 +144,9 @@ for i in $(seq "${START_YEAR}" "${END_YEAR}"); do
     run_py() {
       local ds="$1"
       echo "::group::wnba_data_build $ds $i"
-      (cd python && uv run python -m wnba_data_build --dataset "$ds" --base ../wnba -s "$i" -e "$i" --publish) || {
+      # --allow-empty: the cron starts before opening night, when the season has no
+      # game_json games yet (a failed game or a 0-game reshape still fails the dataset).
+      (cd python && uv run python -m wnba_data_build --dataset "$ds" --base ../wnba -s "$i" -e "$i" --publish --allow-empty) || {
         rc=$?; echo "::warning ::wnba_data_build $ds for season $i exited with code $rc"; SEASON_RC=$rc
       }
       echo "::endgroup::"
