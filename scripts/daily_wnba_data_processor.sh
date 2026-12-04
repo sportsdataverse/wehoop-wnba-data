@@ -128,6 +128,14 @@ sdv_commit_push() {
   return 1
 }
 
+# A failed pbp build can leave this season's pbp files in the working tree (written before a failed
+# publish), and the commit below would push them next to boxes that were skipped for want of that pbp.
+# Put the tree back to the last commit so the repo keeps the pbp that matches the published boxes.
+discard_local_pbp() {
+  git restore --staged --worktree -- "$1" >/dev/null 2>&1 || true
+  git clean -fdq -- "$1" >/dev/null 2>&1 || true
+}
+
 for i in $(seq "${START_YEAR}" "${END_YEAR}"); do
   LOGFILE="logs/wehoop_wnba_data_logfile_${i}.log"
   TMPLOG=$(mktemp "/tmp/wehoop_wnba_data_${i}.XXXXXX.log")
@@ -160,7 +168,7 @@ for i in $(seq "${START_YEAR}" "${END_YEAR}"); do
       # game_json games yet (a failed game or a 0-game reshape still fails the dataset).
       (cd python && uv run python -m wnba_data_build --dataset "$ds" --base ../wnba -s "$i" -e "$i" --publish --allow-empty) || {
         rc=$?; echo "::warning ::wnba_data_build $ds for season $i exited with code $rc"; SEASON_RC=$rc
-        [ "$ds" = "pbp" ] && PBP_FAILED=1
+        if [ "$ds" = "pbp" ]; then PBP_FAILED=1; discard_local_pbp wnba/pbp; fi
       }
       echo "::endgroup::"
     }

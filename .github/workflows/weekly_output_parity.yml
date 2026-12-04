@@ -129,7 +129,7 @@ jobs:
         shell: bash
         env:
           SDV_PY_DIR: ${{ github.workspace }}/.sdv-py
-          # The Python side builds the pbp as the daily does: in the v3 event order when the repo
-          # variable is "1" (python/wnba_data_build/event_order.py), else unchanged.
-          SDV_PBP_EVENT_ORDER: ${{ vars.SDV_PBP_EVENT_ORDER }}
+          # SDV_PBP_EVENT_ORDER is deliberately NOT mapped here: the R oracle is ESPN's array order with
+          # ESPN's scores, so a v3-placed Python pbp (rebuilt scores, re-ordered plays) would differ from it
+          # by design. The parity join is on (game_id, game_play_number); the comparison stays flag-off.
         run: bash ops/output_parity.sh -d "${DATASET}" -s "${SEASON}"

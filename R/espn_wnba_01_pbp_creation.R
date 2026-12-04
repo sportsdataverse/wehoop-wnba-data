@@ -255,8 +255,8 @@ wnba_pbp_games <- function(y) {
         .token = Sys.getenv("GITHUB_PAT")
       )
     } else {
-      cli::cli_alert_info(
-        "Not uploading play_by_play_{y} to espn_wnba_pbp (set SDV_R_UPLOAD_PBP=1 to upload from R)"
+      cli::cli_alert_warning(
+        "Not uploading play_by_play_{y} to espn_wnba_pbp: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
       )
     }
 
@@ -358,8 +358,8 @@ wnba_pbp_games <- function(y) {
           .token = Sys.getenv("GITHUB_PAT")
         )
       } else {
-        cli::cli_alert_info(
-          "Not uploading shots_{y} to espn_wnba_shots (set SDV_R_UPLOAD_PBP=1 to upload from R)"
+        cli::cli_alert_warning(
+          "Not uploading shots_{y} to espn_wnba_shots: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
         )
       }
 
@@ -547,8 +547,8 @@ sched_g <- sched_g %>%
 # --- Manifest upload (idempotent -- overwrites release asset on each run) ----
 # Gated with the shots upload above: the Python build publishes the espn_wnba_shots manifest.
 if (!identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")) {
-  cli::cli_alert_info(
-    "Not uploading wnba_shots_in_data_repo to espn_wnba_shots (set SDV_R_UPLOAD_PBP=1 to upload from R)"
+  cli::cli_alert_warning(
+    "Not uploading wnba_shots_in_data_repo to espn_wnba_shots: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
   )
 } else tryCatch({
   source(file.path("R", "manifest_upload_helper.R"), local = TRUE)
