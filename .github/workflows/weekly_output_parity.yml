@@ -129,4 +129,7 @@ jobs:
         shell: bash
         env:
           SDV_PY_DIR: ${{ github.workspace }}/.sdv-py
+          # The Python side builds the pbp as the daily does: in the v3 event order when the repo
+          # variable is "1" (python/wnba_data_build/event_order.py), else unchanged.
+          SDV_PBP_EVENT_ORDER: ${{ vars.SDV_PBP_EVENT_ORDER }}
         run: bash ops/output_parity.sh -d "${DATASET}" -s "${SEASON}"
