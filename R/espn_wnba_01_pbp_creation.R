@@ -231,24 +231,34 @@ wnba_pbp_games <- function(y) {
       paste0("wnba/pbp/parquet/play_by_play_", y, ".parquet")
     )
 
-    retry_rate <- purrr::rate_backoff(
-      pause_base = 1,
-      pause_min = 60,
-      max_times = 10
-    )
-    purrr::insistently(
-      sportsdataversedata::sportsdataverse_save,
-      rate = retry_rate,
-      quiet = FALSE
-    )(
-      data_frame = espn_df,
-      file_name = glue::glue("play_by_play_{y}"),
-      sportsdataverse_type = "play-by-play data",
-      release_tag = "espn_wnba_pbp",
-      pkg_function = "wehoop::load_wnba_pbp()",
-      file_types = c("rds", "csv", "parquet"),
-      .token = Sys.getenv("GITHUB_PAT")
-    )
+    # The Python build (python/wnba_data_build) is the espn_wnba_pbp publisher. This R
+    # rollback path writes the local files but uploads the pbp only with
+    # SDV_R_UPLOAD_PBP=1, so an R run cannot put R's array-order pbp over the
+    # Python release (the shots upload below is unchanged).
+    if (identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")) {
+      retry_rate <- purrr::rate_backoff(
+        pause_base = 1,
+        pause_min = 60,
+        max_times = 10
+      )
+      purrr::insistently(
+        sportsdataversedata::sportsdataverse_save,
+        rate = retry_rate,
+        quiet = FALSE
+      )(
+        data_frame = espn_df,
+        file_name = glue::glue("play_by_play_{y}"),
+        sportsdataverse_type = "play-by-play data",
+        release_tag = "espn_wnba_pbp",
+        pkg_function = "wehoop::load_wnba_pbp()",
+        file_types = c("rds", "csv", "parquet"),
+        .token = Sys.getenv("GITHUB_PAT")
+      )
+    } else {
+      cli::cli_alert_info(
+        "Not uploading play_by_play_{y} to espn_wnba_pbp (set SDV_R_UPLOAD_PBP=1 to upload from R)"
+      )
+    }
 
     # --- Shots extraction (derived from in-memory PBP frame; no extra HTTP) ---
     shots_df <- espn_df %>%
