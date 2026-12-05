@@ -10,11 +10,14 @@ transform (FT pin + home-flip); the seasons are parametrized to cover the
 type_abbreviation delta (absent in 2025, backfilled by the reshaper).
 """
 
+import re
 from pathlib import Path
 
 import polars as pl
 import pytest
+from wnba_data_build import event_order
 from wnba_data_build.build import build_season
+from wnba_data_build.models import check_frame
 from wnba_data_build.reshapers import second_chance_columns
 
 from tests.wnba_data_build._parity_helpers import assert_parquet_parity
@@ -41,7 +44,14 @@ def _assert_no_invented_line(py: pl.DataFrame) -> None:
         assert no_line.get_column(c).null_count() == no_line.height, f"{c} set on a no-line row"
 # sportsdataverse-py #1412: the second-chance play flags the pbp build appends (test_second_chance.py
 # checks their values against a hand count).
+# sportsdataverse-py #1491: with SDV_PBP_EVENT_ORDER=1 the build places the rows by the v3 event order
+# and appends these five (test_event_order.py checks the order); without it the build carries none.
+ORDER_COLS = ("order_index", "order_repair", "order_source", "v3_game_id", "v3_action_number")
 ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"])
+# With SDV_PBP_EVENT_ORDER=1 these keep their array-order sequence by row position inside a placed tick
+# (sportsdataverse-py espn_order_repairs: ESPN derives them from neighbouring rows), so keyed by
+# game_play_number they differ from the array-order oracle by design; left out of the value comparison.
+POSITIONAL = re.compile(r"^(end_\w+_seconds_remaining|(lag|lead)_(qtr|period|half|game_half))$")
 
 
 @pytest.mark.parametrize("season", [2025, 2026])
@@ -58,6 +68,15 @@ def test_pbp_parity(season, tmp_path):
     )
     oracle = FX / "released" / f"play_by_play_{season}.parquet"
     sample = [c for c in pl.read_parquet_schema(str(oracle)) if c not in KEYS and c not in SCORE_COLS + LINE_COLS]
+    if event_order.enabled():
+        sample = [c for c in sample if not POSITIONAL.match(c)]
+    # the placement columns exist only with the switch on: an unset switch must leak none of them
+    if event_order.enabled():
+        assert set(ORDER_COLS) <= set(py.columns)
+    else:
+        assert not set(ORDER_COLS) & set(py.columns), sorted(set(ORDER_COLS) & set(py.columns))
+    # dtypes too: the flag-only columns, when present, carry their declared types
+    assert [m for m in check_frame("pbp", py) if "flag-only" in m] == []
     assert "score_source" in py.columns
     _assert_no_invented_line(py)
     for c in SCORE_COLS + LINE_COLS:  # left the value comparison; keep the dtype contract
@@ -67,7 +86,7 @@ def test_pbp_parity(season, tmp_path):
         oracle,
         keys=KEYS,
         sample_cols=sample,
-        py_only_additive=ADDITIVE_COLS,
+        py_only_additive=ADDITIVE_COLS + (ORDER_COLS if event_order.enabled() else ()),
         # pbp column order is payload-first-seen; the raw repo has been
         # re-scraped since the oracle was compiled (the released 2025 and
         # 2026 assets already disagree on order), so order is not asserted.

@@ -21,6 +21,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -75,19 +76,102 @@ def raw_root(explicit: str | Path | None = None) -> Path | str:
     return _resolve_root(explicit)
 
 
+class RawFetchError(RuntimeError):
+    """A raw read that failed (not a 404): a non-retryable status, or retries exhausted."""
+
+
+#: Statuses retried with backoff; every other non-200 except 404 raises at once.
+_RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
+
+
+def _http_retries() -> tuple[int, float]:
+    """(retries, base backoff seconds) from ``WEHOOP_WNBA_HTTP_RETRIES`` / ``WEHOOP_WNBA_HTTP_BACKOFF``."""
+    try:
+        retries = max(0, int(os.environ.get("WEHOOP_WNBA_HTTP_RETRIES", "4")))
+    except ValueError:
+        retries = 4
+    try:
+        backoff = max(0.0, float(os.environ.get("WEHOOP_WNBA_HTTP_BACKOFF", "2")))
+    except ValueError:
+        backoff = 2.0
+    return retries, backoff
+
+
+#: Longest single wait between attempts (a server's ``Retry-After`` / rate-limit reset is capped to this).
+_MAX_RETRY_WAIT = 120.0
+
+
+def _is_rate_limited(resp) -> bool:
+    """A GitHub API 403 caused by the rate limit (not an entitlement 403)."""
+    headers = resp.headers or {}
+    if str(headers.get("X-RateLimit-Remaining", "")).strip() == "0":
+        return True
+    body = getattr(resp, "content", b"") or b""
+    return b"rate limit" in body[:4096].lower()
+
+
+def _rate_limit_wait(resp, floor: float) -> float:
+    """Seconds to wait for a rate-limited 403: a numeric ``Retry-After`` (GitHub's secondary limit) or until
+    ``X-RateLimit-Reset``, whichever is longer, capped, never below ``floor``."""
+    headers = resp.headers or {}
+    waits = [floor]
+    after = str(headers.get("Retry-After", ""))
+    if after.isdigit():
+        waits.append(float(after))
+    reset = str(headers.get("X-RateLimit-Reset", ""))
+    if reset.isdigit():
+        waits.append(float(reset) - time.time())
+    return min(_MAX_RETRY_WAIT, max(waits))
+
+
 def _http_get_bytes(url: str) -> bytes | None:
-    """GET ``url`` -> bytes; ``None`` on any failure (R tryCatch parity)."""
+    """GET ``url`` -> bytes; ``None`` only for a 404 (the resource is missing).
+
+    A 429, a 5xx, a rate-limited 403, a timeout or any transport failure (a dropped connection, a
+    truncated chunked body, an undecodable body) is retried with exponential backoff
+    (``WEHOOP_WNBA_HTTP_RETRIES`` retries, default 4, from ``WEHOOP_WNBA_HTTP_BACKOFF`` seconds, default 2;
+    a numeric ``Retry-After`` or the rate-limit reset is honoured when longer, capped at
+    ``_MAX_RETRY_WAIT``). Any other status (including a 403 that is not the rate limit), or the last
+    retry failing, raises :class:`RawFetchError`: a failed read is never reported as a missing one.
+    """
     import requests
 
     headers: dict[str, str] = {}
     pat = os.environ.get("GITHUB_PAT") or os.environ.get("GH_TOKEN")
     if pat and url.startswith("https://api.github.com/"):
         headers["Authorization"] = f"token {pat}"
-    try:
-        resp = requests.get(url, headers=headers, timeout=60)
-    except requests.RequestException:
-        return None
-    return resp.content if resp.status_code == 200 else None
+    retries, backoff = _http_retries()
+    last: Exception | None = None
+    for attempt in range(retries + 1):
+        wait = min(_MAX_RETRY_WAIT, backoff * 2**attempt)
+        try:
+            resp = requests.get(url, headers=headers, timeout=60)
+        except (
+            requests.exceptions.InvalidURL,
+            requests.exceptions.MissingSchema,
+            requests.exceptions.InvalidSchema,
+        ):
+            raise  # a malformed request cannot succeed on retry
+        except requests.RequestException as e:
+            # Timeout, ConnectionError, ChunkedEncoding, ContentDecoding
+            last = e
+        else:
+            if resp.status_code == 200:
+                return resp.content
+            if resp.status_code == 404:
+                return None
+            last = RawFetchError(f"GET {url}: HTTP {resp.status_code}")
+            if resp.status_code == 403 and _is_rate_limited(resp):
+                wait = _rate_limit_wait(resp, wait)
+            elif resp.status_code not in _RETRY_STATUS:
+                raise last
+            else:
+                after = resp.headers.get("Retry-After", "")
+                if after.isdigit():
+                    wait = min(_MAX_RETRY_WAIT, max(wait, float(after)))
+        if attempt < retries:
+            time.sleep(wait)
+    raise RawFetchError(f"GET {url}: failed after {retries + 1} attempt(s): {last!r}") from last
 
 
 def _cache_root() -> Path:
@@ -106,13 +190,47 @@ def _read_season_schedule(season: int, root: Path | str) -> pl.DataFrame | None:
     return pl.read_parquet(io.BytesIO(body))
 
 
-def season_game_ids(season: int, *, raw_root: str | Path | None = None) -> list[int]:
-    """Game ids for ``season`` that have a final.json (R: ``game_json == TRUE``)."""
-    df = _read_season_schedule(season, _resolve_root(raw_root))
+def season_game_ids(
+    season: int, *, raw_root: str | Path | None = None, require_schedule: bool = False
+) -> list[int]:
+    """Game ids for ``season`` that have a final.json (R: ``game_json == TRUE``).
+
+    An unreadable season schedule is ``[]``, or with ``require_schedule`` a
+    ``FileNotFoundError`` (a schedule the build cannot read is a failed read,
+    not a season without games).
+    """
+    root = _resolve_root(raw_root)
+    df = _read_season_schedule(season, root)
     if df is None:
+        if require_schedule:
+            raise FileNotFoundError(f"no readable raw season schedule for {season} under {root}")
         return []
     df = df.filter(pl.col("game_json") == True)  # noqa: E712
     return df.get_column("game_id").cast(pl.Int64).to_list()
+
+
+def season_schedule_starts(season: int, *, raw_root: str | Path | None = None) -> pl.DataFrame:
+    """Every scheduled game's id and start: ``game_id`` (Int64), ``game_json`` (Boolean), ``start``
+    (UTC Datetime parsed from the schedule's ISO ``date``, null when absent or unparseable).
+
+    Raises:
+        FileNotFoundError: The raw season schedule cannot be read.
+    """
+    root = _resolve_root(raw_root)
+    df = _read_season_schedule(season, root)
+    if df is None:
+        raise FileNotFoundError(f"no readable raw season schedule for {season} under {root}")
+    start = (
+        pl.col("date").cast(pl.String).str.to_datetime(time_zone="UTC", strict=False)
+        if "date" in df.columns
+        else pl.lit(None, pl.Datetime("us", "UTC"))
+    )
+    json_col = pl.col("game_json") if "game_json" in df.columns else pl.lit(False)
+    return df.select(
+        pl.col("game_id").cast(pl.Int64),
+        json_col.cast(pl.Boolean).fill_null(False).alias("game_json"),
+        start.cast(pl.Datetime("us", "UTC")).alias("start"),
+    )
 
 
 def season_completed_game_ids(season: int, *, raw_root: str | Path | None = None) -> list[str]:
@@ -176,7 +294,10 @@ def read_final(
     raw_root: str | Path | None = None,
     subdir: str = "json/final",
 ) -> dict | None:
-    """Read one game's raw JSON; ``None`` if absent/malformed (R tryCatch parity).
+    """Read one game's raw JSON; ``None`` if absent (a 404) or malformed (R tryCatch parity).
+
+    Over HTTP a failed read is not an absent one: a non-404 error status, or a 429 / 5xx / timeout
+    that outlasts the retries, raises :class:`RawFetchError`.
 
     ``subdir`` selects the raw subtree under ``wnba/`` -- ``"json/final"``
     (default), ``"game_rosters/json"``, ``"officials/json"``, or the

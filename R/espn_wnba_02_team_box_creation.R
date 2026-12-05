@@ -33,12 +33,27 @@ option_list <- list(
 opt <- parse_args(OptionParser(option_list = option_list))
 options(stringsAsFactors = FALSE)
 options(scipen = 999)
+# The Python build publishes every dataset this script writes. Without
+# SDV_R_UPLOAD_PBP=1 a manual R run neither uploads nor writes them into the tree
+# (sdv_commit_push would commit an R array-order file over the Python one).
+r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")
+if (nzchar(Sys.getenv("SDV_R_UPLOAD_PBP")) && !r_upload_pbp) {
+  cli::cli_alert_warning(
+    "SDV_R_UPLOAD_PBP is set to '{Sys.getenv('SDV_R_UPLOAD_PBP')}': only '1' enables the R upload and writes"
+  )
+}
+# The initial upstream schedule (only game_json is read from it). With the gate off it is kept outside the
+# committed tree, so sdv_commit_push does not replace the Python-built, stamped schedule with it; scripts
+# 02 and 03 read it from the same place.
+sched_dir <- if (r_upload_pbp) "wnba/schedules" else file.path(dirname(tempdir()), "sdv_r_rollback", "wnba", "schedules")
 years_vec <- opt$s:opt$e
 # --- compile into team_box_{year}.parquet ---------
 
 wnba_team_box_games <- function(y) {
   espn_df <- data.frame()
-  sched <- readRDS(paste0("wnba/schedules/rds/wnba_schedule_", y, ".rds"))
+  sched_file <- file.path(sched_dir, "rds", paste0("wnba_schedule_", y, ".rds"))
+  if (!file.exists(sched_file)) sched_file <- paste0("wnba/schedules/rds/wnba_schedule_", y, ".rds")
+  sched <- readRDS(sched_file)
 
   season_team_box_list <- sched %>%
     dplyr::filter(.data$game_json == TRUE) %>%
@@ -81,10 +96,16 @@ wnba_team_box_games <- function(y) {
         dplyr::relocate("largest_lead", .after = last_col())
     }
 
-    cli::cli_progress_step(
-      msg = "Updating {y} ESPN WNBA Team Boxscores GitHub Release",
-      msg_done = "Updated {y} ESPN WNBA Team Boxscores GitHub Release!"
-    )
+    if (r_upload_pbp) {
+      cli::cli_progress_step(
+        msg = "Updating {y} ESPN WNBA Team Boxscores GitHub Release",
+        msg_done = "Updated {y} ESPN WNBA Team Boxscores GitHub Release!"
+      )
+    } else {
+      cli::cli_alert_warning(
+        "Skipped the {y} ESPN WNBA Team Boxscores GitHub Release upload (SDV_R_UPLOAD_PBP is not 1)"
+      )
+    }
   }
   if (nrow(espn_df) > 0) {
     espn_df <- espn_df %>%
@@ -100,51 +121,59 @@ wnba_team_box_games <- function(y) {
       FALSE
     )
 
-    ifelse(
-      !dir.exists(file.path("wnba/team_box/csv")),
-      dir.create(file.path("wnba/team_box/csv")),
-      FALSE
-    )
-    data.table::fwrite(
-      espn_df,
-      file = paste0("wnba/team_box/csv/team_box_", y, ".csv.gz")
-    )
+    if (r_upload_pbp) {
+      ifelse(
+        !dir.exists(file.path("wnba/team_box/csv")),
+        dir.create(file.path("wnba/team_box/csv")),
+        FALSE
+      )
+      data.table::fwrite(
+        espn_df,
+        file = paste0("wnba/team_box/csv/team_box_", y, ".csv.gz")
+      )
 
-    ifelse(
-      !dir.exists(file.path("wnba/team_box/rds")),
-      dir.create(file.path("wnba/team_box/rds")),
-      FALSE
-    )
-    saveRDS(espn_df, glue::glue("wnba/team_box/rds/team_box_{y}.rds"))
+      ifelse(
+        !dir.exists(file.path("wnba/team_box/rds")),
+        dir.create(file.path("wnba/team_box/rds")),
+        FALSE
+      )
+      saveRDS(espn_df, glue::glue("wnba/team_box/rds/team_box_{y}.rds"))
 
-    ifelse(
-      !dir.exists(file.path("wnba/team_box/parquet")),
-      dir.create(file.path("wnba/team_box/parquet")),
-      FALSE
-    )
-    arrow::write_parquet(
-      espn_df,
-      glue::glue("wnba/team_box/parquet/team_box_{y}.parquet")
-    )
+      ifelse(
+        !dir.exists(file.path("wnba/team_box/parquet")),
+        dir.create(file.path("wnba/team_box/parquet")),
+        FALSE
+      )
+      arrow::write_parquet(
+        espn_df,
+        glue::glue("wnba/team_box/parquet/team_box_{y}.parquet")
+      )
+    }
 
-    retry_rate <- purrr::rate_backoff(
-      pause_base = 1,
-      pause_min = 60,
-      max_times = 10
-    )
-    purrr::insistently(
-      sportsdataversedata::sportsdataverse_save,
-      rate = retry_rate,
-      quiet = FALSE
-    )(
-      data_frame = espn_df,
-      file_name = glue::glue("team_box_{y}"),
-      sportsdataverse_type = "team boxscores data",
-      release_tag = "espn_wnba_team_boxscores",
-      pkg_function = "wehoop::load_wnba_team_box()",
-      file_types = c("rds", "csv", "parquet"),
-      .token = Sys.getenv("GITHUB_PAT")
-    )
+    if (r_upload_pbp) {
+      retry_rate <- purrr::rate_backoff(
+        pause_base = 1,
+        pause_min = 60,
+        max_times = 10
+      )
+      purrr::insistently(
+        sportsdataversedata::sportsdataverse_save,
+        rate = retry_rate,
+        quiet = FALSE
+      )(
+        data_frame = espn_df,
+        file_name = glue::glue("team_box_{y}"),
+        sportsdataverse_type = "team boxscores data",
+        release_tag = "espn_wnba_team_boxscores",
+        pkg_function = "wehoop::load_wnba_team_box()",
+        file_types = c("rds", "csv", "parquet"),
+        .token = Sys.getenv("GITHUB_PAT")
+      )
+    } else {
+      cli::cli_alert_warning(
+        "Not uploading team_box_{y} to espn_wnba_team_boxscores: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
+      )
+    }
   }
 
   sched <- sched %>%
@@ -222,11 +251,17 @@ wnba_team_box_games <- function(y) {
     dir.create(file.path("wnba/schedules/parquet")),
     FALSE
   )
-  saveRDS(final_sched, glue::glue("wnba/schedules/rds/wnba_schedule_{y}.rds"))
-  arrow::write_parquet(
-    final_sched,
-    glue::glue("wnba/schedules/parquet/wnba_schedule_{y}.parquet")
-  )
+  if (r_upload_pbp) {
+    saveRDS(final_sched, glue::glue("wnba/schedules/rds/wnba_schedule_{y}.rds"))
+    arrow::write_parquet(
+      final_sched,
+      glue::glue("wnba/schedules/parquet/wnba_schedule_{y}.parquet")
+    )
+  } else {
+    cli::cli_alert_warning(
+      "Not writing the stamped wnba_schedule_{y}: it carries R's pbp and box flags and the Python build publishes the schedule; set SDV_R_UPLOAD_PBP=1 to write it from R"
+    )
+  }
   rm(sched)
   rm(final_sched)
   rm(espn_df)

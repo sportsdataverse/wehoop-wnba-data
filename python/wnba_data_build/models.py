@@ -727,23 +727,47 @@ def polars_schema(dataset: str) -> pl.Schema:
     return pl.Schema(fields)
 
 
+#: Columns a dataset carries only when it is built with ``SDV_PBP_EVENT_ORDER=1`` (sportsdataverse-py
+#: ``v3_placement=True``). They are NOT in the models above: a flag-off build carries none of them, and
+#: ``check_frame`` requires every declared column. ``check_frame`` still checks their dtypes when present and
+#: ``docs.column_table`` lists them, marked flag-only.
+FLAG_ONLY_COLUMNS: dict[str, pl.Schema] = {
+    "pbp": pl.Schema(
+        {
+            "order_index": pl.Int64,
+            "order_repair": pl.Utf8,
+            "order_source": pl.Utf8,
+            "v3_game_id": pl.Utf8,
+            "v3_action_number": pl.Int64,
+        }
+    )
+}
+
+
+_WIDENABLE = {pl.Int8, pl.Int16, pl.Int32, pl.UInt8, pl.UInt16, pl.UInt32}
+
+
+def _dtype_ok(declared: pl.DataType | type, actual: pl.DataType | type) -> bool:
+    """An exact match, or a narrower integer read where Int64 is declared (losslessly widenable)."""
+    return actual == declared or (declared == pl.Int64 and actual in _WIDENABLE)
+
+
 def check_frame(dataset: str, frame: pl.DataFrame) -> list[str]:
     """Frame-level schema check. Returns problems; empty means it matches.
 
     Widening is tolerated (an Int32 id read back from an older asset is
-    losslessly an Int64); narrowing and type changes are not.
+    losslessly an Int64); narrowing and type changes are not. The flag-only
+    columns are never required, but when present they follow the same rule.
     """
-    declared = polars_schema(dataset)
-    widenable = {pl.Int8, pl.Int16, pl.Int32, pl.UInt8, pl.UInt16, pl.UInt32}
     problems: list[str] = []
-    for name, dtype in declared.items():
+    for name, dtype in polars_schema(dataset).items():
         if name not in frame.columns:
             problems.append(f"{dataset}: missing column {name!r}")
-            continue
-        actual = frame.schema[name]
-        if actual == dtype:
-            continue
-        if dtype == pl.Int64 and actual in widenable:
-            continue
-        problems.append(f"{dataset}: {name!r} is {actual}, declared {dtype}")
+        elif not _dtype_ok(dtype, frame.schema[name]):
+            problems.append(f"{dataset}: {name!r} is {frame.schema[name]}, declared {dtype}")
+    for name, dtype in FLAG_ONLY_COLUMNS.get(dataset, pl.Schema()).items():
+        if name in frame.columns and not _dtype_ok(dtype, frame.schema[name]):
+            problems.append(
+                f"{dataset}: flag-only {name!r} is {frame.schema[name]}, declared {dtype}"
+            )
     return problems
