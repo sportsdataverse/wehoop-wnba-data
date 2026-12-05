@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 
 import polars as pl
+from sportsdataverse._espn_basketball_pbp import enrich_release_pbp
 from sportsdataverse.nba.nba_second_chance import (
     player_second_chance_box,
     second_chance_plays,
@@ -34,35 +35,8 @@ def team_box_reshaper(final: dict, *, season: int, game_id: int) -> pl.DataFrame
     return helper_wnba_team_box(final)
 
 
-def _game_athlete_names(final: dict) -> pl.DataFrame:
-    """``(athlete_id, athlete_name)`` lookup from the payload's boxscore.players tree.
-
-    Names come from the SAME final.json the pbp reshape reads (zero extra I/O),
-    and per game — so a mid-season trade resolves to the roster she actually
-    played on that night. Mirrors hoopR-nba-data's espn_nba_01 name join.
-    """
-    rows: list[tuple[int, str]] = []
-    for tm in (final.get("boxscore") or {}).get("players") or []:
-        for st in tm.get("statistics") or []:
-            for a in st.get("athletes") or []:
-                ath = a.get("athlete") or {}
-                try:
-                    aid = int(ath.get("id"))
-                except (TypeError, ValueError):
-                    continue
-                name = ath.get("displayName")
-                if name:
-                    rows.append((aid, name))
-    schema = {"athlete_id": pl.Int64, "athlete_name": pl.Utf8}
-    if not rows:
-        return pl.DataFrame(schema=schema)
-    return pl.DataFrame(rows, schema=schema, orient="row").unique(
-        subset=["athlete_id"], keep="first", maintain_order=True
-    )
-
-
 def pbp_reshaper(final: dict, *, season: int, game_id: int) -> pl.DataFrame:
-    """One game's pbp, with the ``athlete_name_{1,2,3}`` columns from the payload's box score.
+    """One game's pbp plus the release's added columns (sdv-py ``enrich_release_pbp``: names, roles, flags).
 
     With ``SDV_PBP_EVENT_ORDER=1`` (:mod:`wnba_data_build.event_order`) the rows come in the v3-placed
     order (``v3_placement=True``; sdv-py reads the v3 release and the schedule crosswalk itself, and a
@@ -77,26 +51,8 @@ def pbp_reshaper(final: dict, *, season: int, game_id: int) -> pl.DataFrame:
     )
     if pbp.is_empty():
         return pbp
-    # the placed order is the row order: the name join must not move a row
-    keep_order: dict = {"maintain_order": "left"} if ordered else {}
-    lookup = _game_athlete_names(final)
-    for i in (1, 2, 3):
-        idc, nmc = f"athlete_id_{i}", f"athlete_name_{i}"
-        if idc in pbp.columns and lookup.height:
-            pbp = pbp.join(
-                # cast the lookup key to the frame's id dtype (Int32 from the
-                # shared helper) -- a dtype mismatch on a join key raises
-                lookup.select(
-                    pl.col("athlete_id").cast(pbp.schema[idc]).alias(idc),
-                    pl.col("athlete_name").alias(nmc),
-                ),
-                on=idc,
-                how="left",
-                **keep_order,
-            )
-        else:
-            pbp = pbp.with_columns(pl.lit(None, dtype=pl.Utf8).alias(nmc))
-    return pbp
+    # names, labeled actor roles, shot_distance and the play-text descriptor flags (sdv-py #1524)
+    return enrich_release_pbp(pbp, final)
 
 
 def player_box_reshaper(final: dict, *, season: int, game_id: int) -> pl.DataFrame:

@@ -15,6 +15,8 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from sportsdataverse._basketball_pbp_flags import DESCRIPTOR_SCHEMA
+from sportsdataverse._espn_basketball_roles import ROLE_COLUMNS
 from wnba_data_build import event_order
 from wnba_data_build.build import build_season
 from wnba_data_build.models import check_frame
@@ -28,6 +30,9 @@ KEYS = ["game_id", "game_play_number"]
 
 
 NAME_COLS = ("athlete_name_1", "athlete_name_2", "athlete_name_3")
+
+# sdv-py enrich_release_pbp (#1524): labeled actor roles, shot_distance and the play-text flags
+ENRICH_COLS = (*ROLE_COLUMNS, *DESCRIPTOR_SCHEMA)
 # sdv-py >= the score-repair PR rebuilds home_score/away_score from the scoring plays and adds
 # score_source; sdv-py's tests/test_basketball_score_repair.py owns that contract, so the two
 # score columns leave the oracle comparison and score_source is an allowed additive column.
@@ -42,12 +47,14 @@ def _assert_no_invented_line(py: pl.DataFrame) -> None:
     no_line = py.filter(pl.col("game_spread_available") == False)  # noqa: E712
     for c in ("game_spread", "home_team_spread"):
         assert no_line.get_column(c).null_count() == no_line.height, f"{c} set on a no-line row"
+
+
 # sportsdataverse-py #1412: the second-chance play flags the pbp build appends (test_second_chance.py
 # checks their values against a hand count).
 # sportsdataverse-py #1491: with SDV_PBP_EVENT_ORDER=1 the build places the rows by the v3 event order
 # and appends these five (test_event_order.py checks the order); without it the build carries none.
 ORDER_COLS = ("order_index", "order_repair", "order_source", "v3_game_id", "v3_action_number")
-ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"])
+ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"], *ENRICH_COLS)
 # With SDV_PBP_EVENT_ORDER=1 these keep their array-order sequence by row position inside a placed tick
 # (sportsdataverse-py espn_order_repairs: ESPN derives them from neighbouring rows), so keyed by
 # game_play_number they differ from the array-order oracle by design; left out of the value comparison.
@@ -67,7 +74,11 @@ def test_pbp_parity(season, tmp_path):
         f"athlete_name_1 resolved on {matched}/{has_id.height} id-bearing rows"
     )
     oracle = FX / "released" / f"play_by_play_{season}.parquet"
-    sample = [c for c in pl.read_parquet_schema(str(oracle)) if c not in KEYS and c not in SCORE_COLS + LINE_COLS]
+    sample = [
+        c
+        for c in pl.read_parquet_schema(str(oracle))
+        if c not in KEYS and c not in SCORE_COLS + LINE_COLS
+    ]
     if event_order.enabled():
         sample = [c for c in sample if not POSITIONAL.match(c)]
     # the placement columns exist only with the switch on: an unset switch must leak none of them
