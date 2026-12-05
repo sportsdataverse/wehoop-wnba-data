@@ -33,6 +33,10 @@ option_list <- list(
 opt <- parse_args(OptionParser(option_list = option_list))
 options(stringsAsFactors = FALSE)
 options(scipen = 999)
+# The Python build publishes every dataset this script writes. Without
+# SDV_R_UPLOAD_PBP=1 a manual R run neither uploads nor writes them into the tree
+# (sdv_commit_push would commit an R array-order file over the Python one).
+r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")
 years_vec <- opt$s:opt$e
 # --- compile into team_box_{year}.parquet ---------
 
@@ -100,51 +104,59 @@ wnba_team_box_games <- function(y) {
       FALSE
     )
 
-    ifelse(
-      !dir.exists(file.path("wnba/team_box/csv")),
-      dir.create(file.path("wnba/team_box/csv")),
-      FALSE
-    )
-    data.table::fwrite(
-      espn_df,
-      file = paste0("wnba/team_box/csv/team_box_", y, ".csv.gz")
-    )
+    if (r_upload_pbp) {
+      ifelse(
+        !dir.exists(file.path("wnba/team_box/csv")),
+        dir.create(file.path("wnba/team_box/csv")),
+        FALSE
+      )
+      data.table::fwrite(
+        espn_df,
+        file = paste0("wnba/team_box/csv/team_box_", y, ".csv.gz")
+      )
 
-    ifelse(
-      !dir.exists(file.path("wnba/team_box/rds")),
-      dir.create(file.path("wnba/team_box/rds")),
-      FALSE
-    )
-    saveRDS(espn_df, glue::glue("wnba/team_box/rds/team_box_{y}.rds"))
+      ifelse(
+        !dir.exists(file.path("wnba/team_box/rds")),
+        dir.create(file.path("wnba/team_box/rds")),
+        FALSE
+      )
+      saveRDS(espn_df, glue::glue("wnba/team_box/rds/team_box_{y}.rds"))
 
-    ifelse(
-      !dir.exists(file.path("wnba/team_box/parquet")),
-      dir.create(file.path("wnba/team_box/parquet")),
-      FALSE
-    )
-    arrow::write_parquet(
-      espn_df,
-      glue::glue("wnba/team_box/parquet/team_box_{y}.parquet")
-    )
+      ifelse(
+        !dir.exists(file.path("wnba/team_box/parquet")),
+        dir.create(file.path("wnba/team_box/parquet")),
+        FALSE
+      )
+      arrow::write_parquet(
+        espn_df,
+        glue::glue("wnba/team_box/parquet/team_box_{y}.parquet")
+      )
+    }
 
-    retry_rate <- purrr::rate_backoff(
-      pause_base = 1,
-      pause_min = 60,
-      max_times = 10
-    )
-    purrr::insistently(
-      sportsdataversedata::sportsdataverse_save,
-      rate = retry_rate,
-      quiet = FALSE
-    )(
-      data_frame = espn_df,
-      file_name = glue::glue("team_box_{y}"),
-      sportsdataverse_type = "team boxscores data",
-      release_tag = "espn_wnba_team_boxscores",
-      pkg_function = "wehoop::load_wnba_team_box()",
-      file_types = c("rds", "csv", "parquet"),
-      .token = Sys.getenv("GITHUB_PAT")
-    )
+    if (r_upload_pbp) {
+      retry_rate <- purrr::rate_backoff(
+        pause_base = 1,
+        pause_min = 60,
+        max_times = 10
+      )
+      purrr::insistently(
+        sportsdataversedata::sportsdataverse_save,
+        rate = retry_rate,
+        quiet = FALSE
+      )(
+        data_frame = espn_df,
+        file_name = glue::glue("team_box_{y}"),
+        sportsdataverse_type = "team boxscores data",
+        release_tag = "espn_wnba_team_boxscores",
+        pkg_function = "wehoop::load_wnba_team_box()",
+        file_types = c("rds", "csv", "parquet"),
+        .token = Sys.getenv("GITHUB_PAT")
+      )
+    } else {
+      cli::cli_alert_warning(
+        "Not uploading team_box_{y} to espn_wnba_team_boxscores: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
+      )
+    }
   }
 
   sched <- sched %>%

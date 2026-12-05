@@ -34,6 +34,11 @@ option_list <- list(
 opt <- parse_args(OptionParser(option_list = option_list))
 options(stringsAsFactors = FALSE)
 options(scipen = 999)
+# The Python build publishes every dataset this script writes. Without
+# SDV_R_UPLOAD_PBP=1 a manual R run neither uploads nor writes the pbp, shots or shots
+# manifest into the tree (sdv_commit_push would commit an R array-order file over the
+# Python one). The in-memory frame still feeds the shots step.
+r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")
 years_vec <- opt$s:opt$e
 
 # Per-game athlete lookup from the summary payload's boxscore.players tree —
@@ -199,43 +204,44 @@ wnba_pbp_games <- function(y) {
         Sys.time()
       )
 
-    ifelse(
-      !dir.exists(file.path("wnba/pbp")),
-      dir.create(file.path("wnba/pbp")),
-      FALSE
-    )
-    ifelse(
-      !dir.exists(file.path("wnba/pbp/csv")),
-      dir.create(file.path("wnba/pbp/csv")),
-      FALSE
-    )
-    data.table::fwrite(
-      espn_df,
-      file = paste0("wnba/pbp/csv/play_by_play_", y, ".csv.gz")
-    )
+    if (r_upload_pbp) {
+      ifelse(
+        !dir.exists(file.path("wnba/pbp")),
+        dir.create(file.path("wnba/pbp")),
+        FALSE
+      )
+      ifelse(
+        !dir.exists(file.path("wnba/pbp/csv")),
+        dir.create(file.path("wnba/pbp/csv")),
+        FALSE
+      )
+      data.table::fwrite(
+        espn_df,
+        file = paste0("wnba/pbp/csv/play_by_play_", y, ".csv.gz")
+      )
 
-    ifelse(
-      !dir.exists(file.path("wnba/pbp/rds")),
-      dir.create(file.path("wnba/pbp/rds")),
-      FALSE
-    )
-    saveRDS(espn_df, glue::glue("wnba/pbp/rds/play_by_play_{y}.rds"))
+      ifelse(
+        !dir.exists(file.path("wnba/pbp/rds")),
+        dir.create(file.path("wnba/pbp/rds")),
+        FALSE
+      )
+      saveRDS(espn_df, glue::glue("wnba/pbp/rds/play_by_play_{y}.rds"))
 
-    ifelse(
-      !dir.exists(file.path("wnba/pbp/parquet")),
-      dir.create(file.path("wnba/pbp/parquet")),
-      FALSE
-    )
-    arrow::write_parquet(
-      espn_df,
-      paste0("wnba/pbp/parquet/play_by_play_", y, ".parquet")
-    )
+      ifelse(
+        !dir.exists(file.path("wnba/pbp/parquet")),
+        dir.create(file.path("wnba/pbp/parquet")),
+        FALSE
+      )
+      arrow::write_parquet(
+        espn_df,
+        paste0("wnba/pbp/parquet/play_by_play_", y, ".parquet")
+      )
+    }
 
     # The Python build (python/wnba_data_build) is the espn_wnba_pbp and espn_wnba_shots
-    # publisher. This R rollback path writes the local files but uploads the pbp, and the
-    # shots and shots manifest derived from it below, only with SDV_R_UPLOAD_PBP=1, so an
-    # R run cannot put R's array-order pbp or shots over the Python releases.
-    if (identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")) {
+    # publisher; without SDV_R_UPLOAD_PBP=1 this R rollback path neither writes nor uploads
+    # the pbp, the shots or the shots manifest.
+    if (r_upload_pbp) {
       retry_rate <- purrr::rate_backoff(
         pause_base = 1,
         pause_min = 60,
@@ -256,7 +262,7 @@ wnba_pbp_games <- function(y) {
       )
     } else {
       cli::cli_alert_warning(
-        "Not uploading play_by_play_{y} to espn_wnba_pbp: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
+        "Not uploading or writing play_by_play_{y} (espn_wnba_pbp): the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
       )
     }
 
@@ -312,33 +318,35 @@ wnba_pbp_games <- function(y) {
           Sys.time()
         )
 
-      ifelse(
-        !dir.exists(file.path("wnba/shots")),
-        dir.create(file.path("wnba/shots")),
-        FALSE
-      )
-      ifelse(
-        !dir.exists(file.path("wnba/shots/rds")),
-        dir.create(file.path("wnba/shots/rds")),
-        FALSE
-      )
-      ifelse(
-        !dir.exists(file.path("wnba/shots/parquet")),
-        dir.create(file.path("wnba/shots/parquet")),
-        FALSE
-      )
-      saveRDS(shots_df, glue::glue("wnba/shots/rds/shots_{y}.rds"))
-      arrow::write_parquet(
-        shots_df,
-        glue::glue("wnba/shots/parquet/shots_{y}.parquet")
-      )
+      if (r_upload_pbp) {
+        ifelse(
+          !dir.exists(file.path("wnba/shots")),
+          dir.create(file.path("wnba/shots")),
+          FALSE
+        )
+        ifelse(
+          !dir.exists(file.path("wnba/shots/rds")),
+          dir.create(file.path("wnba/shots/rds")),
+          FALSE
+        )
+        ifelse(
+          !dir.exists(file.path("wnba/shots/parquet")),
+          dir.create(file.path("wnba/shots/parquet")),
+          FALSE
+        )
+        saveRDS(shots_df, glue::glue("wnba/shots/rds/shots_{y}.rds"))
+        arrow::write_parquet(
+          shots_df,
+          glue::glue("wnba/shots/parquet/shots_{y}.parquet")
+        )
+      }
 
       cli::cli_progress_step(
         msg = "Updating {y} ESPN WNBA Shots GitHub Release",
         msg_done = "Updated {y} ESPN WNBA Shots GitHub Release!"
       )
 
-      if (identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")) {
+      if (r_upload_pbp) {
         shots_retry_rate <- purrr::rate_backoff(
           pause_base = 1,
           pause_min = 1,
@@ -359,30 +367,32 @@ wnba_pbp_games <- function(y) {
         )
       } else {
         cli::cli_alert_warning(
-          "Not uploading shots_{y} to espn_wnba_shots: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
+          "Not uploading or writing shots_{y} (espn_wnba_shots): the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
         )
       }
 
-      shots_manifest_path <- "wnba/shots/wnba_shots_in_data_repo.csv"
-      ifelse(
-        !dir.exists(file.path("wnba/shots")),
-        dir.create(file.path("wnba/shots"), recursive = TRUE),
-        FALSE
-      )
-      shots_manifest_row <- tibble::tibble(
-        season = as.integer(y),
-        row_count = as.integer(nrow(shots_df)),
-        generated_at_utc = format(Sys.time(), tz = "UTC", usetz = TRUE),
-        source_endpoint = "derived from espn_wnba pbp"
-      )
-      if (file.exists(shots_manifest_path)) {
-        data.table::fwrite(
-          shots_manifest_row,
-          shots_manifest_path,
-          append = TRUE
+      if (r_upload_pbp) {
+        shots_manifest_path <- "wnba/shots/wnba_shots_in_data_repo.csv"
+        ifelse(
+          !dir.exists(file.path("wnba/shots")),
+          dir.create(file.path("wnba/shots"), recursive = TRUE),
+          FALSE
         )
-      } else {
-        data.table::fwrite(shots_manifest_row, shots_manifest_path)
+        shots_manifest_row <- tibble::tibble(
+          season = as.integer(y),
+          row_count = as.integer(nrow(shots_df)),
+          generated_at_utc = format(Sys.time(), tz = "UTC", usetz = TRUE),
+          source_endpoint = "derived from espn_wnba pbp"
+        )
+        if (file.exists(shots_manifest_path)) {
+          data.table::fwrite(
+            shots_manifest_row,
+            shots_manifest_path,
+            append = TRUE
+          )
+        } else {
+          data.table::fwrite(shots_manifest_row, shots_manifest_path)
+        }
       }
 
       rm(shots_df)
