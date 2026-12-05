@@ -16,7 +16,7 @@ season,row_count,generated_at_utc,source_endpoint
 2016,220,2026-12-05 18:59:21 UTC,wehoop::wnba_schedule_crosswalk()
 2017,220,2026-12-05 19:00:44 UTC,wehoop::wnba_schedule_crosswalk()
 2018,222,2026-12-05 19:02:05 UTC,wehoop::wnba_schedule_crosswalk()
-2019,221,2026-10-26 13:30:53 UTC,wehoop::wnba_schedule_crosswalk()
+2019,221,2026-12-05 19:03:53 UTC,wehoop::wnba_schedule_crosswalk()
 2020,147,2026-10-26 13:31:37 UTC,wehoop::wnba_schedule_crosswalk()
 2021,211,2026-10-26 13:32:20 UTC,wehoop::wnba_schedule_crosswalk()
 2022,241,2026-10-26 13:33:04 UTC,wehoop::wnba_schedule_crosswalk()
