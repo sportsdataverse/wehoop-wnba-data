@@ -5,9 +5,13 @@ whole ``wnba/`` tree, so an R array-order file written by a manual run would lan
 A static check over the three scripts:
 
 * every upload (``sportsdataverse_save``, the manifest helper) sits inside an ``if`` on ``r_upload_pbp``;
-* every ``saveRDS`` / ``write_parquet`` / ``fwrite`` sits inside an ``if`` on ``r_upload_pbp`` (or ``r_write``, which
-  adds the ``--no_upload`` dry run), unless it writes the initial upstream ``sched`` that the later steps read;
-* the gate is assigned once per script, so nothing can reassign it further down.
+* every ``saveRDS`` / ``write_parquet`` / ``fwrite`` sits inside an ``if`` on a gate variable, unless its PATH is
+  rooted at ``sched_dir``, the initial upstream schedule, which is defined once as the tree path with the gate on and a
+  path outside the tree with it off;
+* each gate variable is assigned once per script, so nothing can reassign it further down.
+
+A gate variable is ``r_upload_pbp``, plus ``r_write`` in a script that defines it (hoopR's pbp script, for the
+``--no_upload`` dry run).
 """
 
 from __future__ import annotations
@@ -23,12 +27,13 @@ SCRIPTS = [
     "espn_wnba_02_team_box_creation.R",
     "espn_wnba_03_player_box_creation.R",
 ]
-UPLOAD_GATE = re.compile(r"^\s*if \((?:!opt\$no_upload && )?r_upload_pbp\) \{")
-WRITE_GATE = re.compile(r"^\s*if \((?:r_write|r_upload_pbp)\) \{")
 UPLOAD = re.compile(r"\bsportsdataverse_save\b|\bupload_(?:w?nba)_manifest\(")
 WRITE = re.compile(r"\b(?:saveRDS|write_parquet|fwrite|write_csv|write\.csv|write_rds)\(")
-# the initial schedule the later steps read: the only write allowed outside the gate
-UPSTREAM = {"sched"}
+GATE_DEF = 'r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")'
+SCHED_DIR_DEF = re.compile(
+    r'^sched_dir <- if \(r_upload_pbp\) "wnba/schedules" else file\.path\(dirname\(tempdir\(\)\), [^\n]*\)$',
+    re.M,
+)
 
 
 def _indent(line: str) -> int:
@@ -37,6 +42,24 @@ def _indent(line: str) -> int:
 
 def _code(lines: list[str]) -> list[str]:
     return ["" if line.lstrip().startswith("#") else line for line in lines]
+
+
+def _gates(text: str) -> list[str]:
+    """The gate variables a script defines."""
+    return ["r_upload_pbp"] + (
+        ["r_write"] if re.search(r"^r_write <- r_upload_pbp \|\| ", text, re.M) else []
+    )
+
+
+def _gate_re(names: list[str], *, upload: bool) -> re.Pattern[str]:
+    use = ["r_upload_pbp"] if upload else names
+    return re.compile(r"^\s*if \((?:!opt\$no_upload && )?(?:" + "|".join(use) + r")\) \{")
+
+
+def _assignments(text: str, name: str) -> list[str]:
+    """Every (re)assignment of ``name``: ``<-``, ``<<-``, ``=`` (not ``==``) and ``assign()``."""
+    pat = rf"(?m)^[ \t]*{name}\s*(?:<<-|<-|=(?!=))|assign\(\s*[\"']{name}[\"']"
+    return re.findall(pat, text)
 
 
 def _enclosing(lines: list[str], i: int) -> int:
@@ -56,24 +79,29 @@ def _inside(lines: list[str], i: int, gate: re.Pattern[str]) -> bool:
     return False
 
 
-def _first_arg(lines: list[str], i: int) -> str:
-    text = " ".join(lines[i : i + 4])
-    m = WRITE.search(text)
-    return re.match(r"\s*([\w.$]+)", text[m.end() :]).group(1)
+def _call(lines: list[str], i: int) -> str:
+    """The text of the write call that starts on line ``i``, up to its balanced closing parenthesis."""
+    text = "\n".join(lines[i:])
+    start = WRITE.search(text).end()
+    depth = 1
+    for k in range(start, len(text)):
+        depth += {"(": 1, ")": -1}.get(text[k], 0)
+        if depth == 0:
+            return text[start:k]
+    return text[start:]
 
 
-def _violations(lines: list[str]) -> list[str]:
+def _violations(lines: list[str]) -> list[tuple[int, str]]:
+    """(1-based line, kind) of every upload or write that escapes its gate."""
     code = _code(lines)
+    names = _gates("\n".join(code))
+    up, wr = _gate_re(names, upload=True), _gate_re(names, upload=False)
     bad = []
     for i, line in enumerate(code):
-        if UPLOAD.search(line) and not _inside(code, i, UPLOAD_GATE):
-            bad.append(f"{i + 1}: upload outside the gate: {lines[i].strip()}")
-        if (
-            WRITE.search(line)
-            and _first_arg(code, i) not in UPSTREAM
-            and not _inside(code, i, WRITE_GATE)
-        ):
-            bad.append(f"{i + 1}: write outside the gate: {lines[i].strip()}")
+        if UPLOAD.search(line) and not _inside(code, i, up):
+            bad.append((i + 1, "upload"))
+        if WRITE.search(line) and "sched_dir" not in _call(code, i) and not _inside(code, i, wr):
+            bad.append((i + 1, "write"))
     return bad
 
 
@@ -81,48 +109,77 @@ def _violations(lines: list[str]) -> list[str]:
 def test_every_upload_and_tree_write_sits_inside_the_gate(script):
     lines = (R_DIR / script).read_text(encoding="utf-8").splitlines()
     text = "\n".join(_code(lines))
-    assert text.count('r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")') == 1
-    # no second assignment (<-, =, <<-, assign()) that could reopen the gate further down
-    assert (
-        len(re.findall(r"\br_upload_pbp\s*(?:<<-|<-|=(?!=))|assign\(\s*[\"']r_upload_pbp", text))
-        == 1
-    )
-    assert not _violations(lines), "\n".join(_violations(lines))
-    # something is gated at all: the scan is not vacuous
-    assert UPLOAD.search(text) or WRITE.search(text)
+    assert text.count(GATE_DEF) == 1
+    for name in _gates(text):
+        assert len(_assignments(text, name)) == 1, (name, _assignments(text, name))
+    assert len(SCHED_DIR_DEF.findall(text)) == 1 and len(_assignments(text, "sched_dir")) == 1
+    assert not _violations(lines), _violations(lines)
+    assert UPLOAD.search(text) or WRITE.search(text)  # the scan is not vacuous
 
 
 @pytest.mark.parametrize("script", SCRIPTS)
 def test_the_final_schedule_write_is_gated(script):
-    lines = (R_DIR / script).read_text(encoding="utf-8").splitlines()
-    code = _code(lines)
+    code = _code((R_DIR / script).read_text(encoding="utf-8").splitlines())
+    names = _gates("\n".join(code))
     hits = [
         i
         for i, line in enumerate(code)
-        if WRITE.search(line) and _first_arg(code, i) == "final_sched"
+        if WRITE.search(line) and _call(code, i).lstrip().startswith("final_sched")
     ]
     assert len(hits) == 2, hits  # saveRDS + write_parquet
-    assert all(_inside(code, i, WRITE_GATE) for i in hits)
+    assert all(_inside(code, i, _gate_re(names, upload=False)) for i in hits)
 
 
 def test_the_scan_catches_the_leaks_it_exists_for():
     leak = [
-        "if (r_upload_pbp) {",
-        "  x",
-        "}",
-        'saveRDS(final_sched, glue::glue("wnba/schedules/rds/s_{y}.rds"))',
-        "p <- glue::glue('wnba/pbp/rds/play_by_play_{y}.rds')",
-        "saveRDS(espn_df, p)",
-        "purrr::insistently(sportsdataverse_save, rate = r)(data_frame = d)",
-        "sportsdataversedata::sportsdataverse_save(data_frame = d)",
-        "upload_wnba_manifest(manifest_path = m)",
-        "if (r_write) {",
-        "  sportsdataverse_save(data_frame = d)",
-        "}",
+        "r_write <- r_upload_pbp || isTRUE(opt$no_upload)",  # 1
+        "if (r_upload_pbp) {",  # 2
+        "  x",  # 3
+        "}",  # 4
+        'saveRDS(final_sched, glue::glue("wnba/schedules/rds/s_{y}.rds"))',  # 5: ungated final schedule
+        "p <- glue::glue('wnba/pbp/rds/play_by_play_{y}.rds')",  # 6
+        "saveRDS(espn_df, p)",  # 7: variable path, no gate
+        "purrr::insistently(sportsdataverse_save, rate = r)(data_frame = d)",  # 8
+        "sportsdataversedata::sportsdataverse_save(data_frame = d)",  # 9
+        "upload_wnba_manifest(manifest_path = m)",  # 10
+        "if (r_write) {",  # 11
+        "  sportsdataverse_save(data_frame = d)",  # 12: r_write does not gate an upload
+        "}",  # 13
+        "saveRDS(sched, p)",  # 14: the name `sched` is not an exemption any more
+        "saveRDS(sched, file.path(sched_dir, 'rds', 'a.rds'))",  # 15: rooted at sched_dir, allowed
     ]
-    bad = _violations(leak)
-    assert len(bad) == 6, bad
-    assert (
-        _violations(["saveRDS(sched, p)", "if (r_upload_pbp) {", "  saveRDS(final_sched, p)", "}"])
-        == []
-    )
+    assert _violations(leak) == [
+        (5, "write"),
+        (7, "write"),
+        (8, "upload"),
+        (9, "upload"),
+        (10, "upload"),
+        (12, "upload"),
+        (14, "write"),
+    ]
+    # r_write counts as a gate only where the script defines it
+    no_def = ["if (r_write) {", "  saveRDS(x, p)", "}"]
+    assert _violations(no_def) == [(2, "write")]
+    assert _violations(["r_write <- r_upload_pbp || x", *no_def]) == []
+
+
+def test_the_reassignment_scan_flags_reassignments_and_nothing_else():
+    flagged = [
+        'r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")',
+        "  r_upload_pbp <- TRUE",
+        "r_upload_pbp = TRUE",
+        "r_upload_pbp <<- TRUE",
+        'assign("r_upload_pbp", TRUE)',
+    ]
+    for line in flagged:
+        assert len(_assignments(line, "r_upload_pbp")) == 1, line
+    quiet = [
+        'if (r_upload_pbp == "x") {',
+        "if (r_upload_pbp) {",
+        "r_upload_pbp2 <- 1",
+        "my_r_upload_pbp <- 1",
+        "x <- r_upload_pbp",
+        "isTRUE(r_upload_pbp)",
+    ]
+    for line in quiet:
+        assert _assignments(line, "r_upload_pbp") == [], line

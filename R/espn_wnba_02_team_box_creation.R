@@ -42,12 +42,18 @@ if (nzchar(Sys.getenv("SDV_R_UPLOAD_PBP")) && !r_upload_pbp) {
     "SDV_R_UPLOAD_PBP is set to '{Sys.getenv('SDV_R_UPLOAD_PBP')}': only '1' enables the R upload and writes"
   )
 }
+# The initial upstream schedule (only game_json is read from it). With the gate off it is kept outside the
+# committed tree, so sdv_commit_push does not replace the Python-built, stamped schedule with it; scripts
+# 02 and 03 read it from the same place.
+sched_dir <- if (r_upload_pbp) "wnba/schedules" else file.path(dirname(tempdir()), "sdv_r_rollback", "wnba", "schedules")
 years_vec <- opt$s:opt$e
 # --- compile into team_box_{year}.parquet ---------
 
 wnba_team_box_games <- function(y) {
   espn_df <- data.frame()
-  sched <- readRDS(paste0("wnba/schedules/rds/wnba_schedule_", y, ".rds"))
+  sched_file <- file.path(sched_dir, "rds", paste0("wnba_schedule_", y, ".rds"))
+  if (!file.exists(sched_file)) sched_file <- paste0("wnba/schedules/rds/wnba_schedule_", y, ".rds")
+  sched <- readRDS(sched_file)
 
   season_team_box_list <- sched %>%
     dplyr::filter(.data$game_json == TRUE) %>%
@@ -90,10 +96,16 @@ wnba_team_box_games <- function(y) {
         dplyr::relocate("largest_lead", .after = last_col())
     }
 
-    cli::cli_progress_step(
-      msg = if (r_upload_pbp) "Updating {y} ESPN WNBA Team Boxscores GitHub Release" else "Skipping the {y} ESPN WNBA Team Boxscores GitHub Release upload (SDV_R_UPLOAD_PBP is not 1)",
-      msg_done = if (r_upload_pbp) "Updated {y} ESPN WNBA Team Boxscores GitHub Release!" else "Skipped the {y} ESPN WNBA Team Boxscores GitHub Release upload"
-    )
+    if (r_upload_pbp) {
+      cli::cli_progress_step(
+        msg = "Updating {y} ESPN WNBA Team Boxscores GitHub Release",
+        msg_done = "Updated {y} ESPN WNBA Team Boxscores GitHub Release!"
+      )
+    } else {
+      cli::cli_alert_warning(
+        "Skipped the {y} ESPN WNBA Team Boxscores GitHub Release upload (SDV_R_UPLOAD_PBP is not 1)"
+      )
+    }
   }
   if (nrow(espn_df) > 0) {
     espn_df <- espn_df %>%
@@ -244,6 +256,10 @@ wnba_team_box_games <- function(y) {
     arrow::write_parquet(
       final_sched,
       glue::glue("wnba/schedules/parquet/wnba_schedule_{y}.parquet")
+    )
+  } else {
+    cli::cli_alert_warning(
+      "Not writing the stamped wnba_schedule_{y}: it carries R's pbp and box flags and the Python build publishes the schedule; set SDV_R_UPLOAD_PBP=1 to write it from R"
     )
   }
   rm(sched)
