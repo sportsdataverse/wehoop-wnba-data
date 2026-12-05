@@ -1,128 +1,112 @@
 From https://github.com/sportsdataverse/wehoop-wnba-data
+ * [new branch]        chore/pin-sdv-py-0373295 -> origin/chore/pin-sdv-py-0373295
+ * [new branch]        feat/order-republish-5c82945c -> origin/feat/order-republish-5c82945c
  * [new branch]        feat/second-chance-columns -> origin/feat/second-chance-columns
  * [new branch]        fix/second-chance-review -> origin/fix/second-chance-review
 ::group::wnba_data_build pbp 2026
-2026-12-04 15:34:01 [INFO] wnba_data_build: pbp 2026: per-game build starting -- 354 games (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
-2026-12-04 15:34:11 [INFO] wnba_data_build: pbp 2026: 250/354 games collected
-2026-12-04 15:34:34 [INFO] wnba_data_build: wrote ../wnba/pbp/parquet/play_by_play_2026.parquet (4.8MB) + play_by_play_2026.csv.gz (7.5MB) + play_by_play_2026.rds (5.4MB), 144409 rows x 74 cols; manifest n/a (not manifested)
-2026-12-04 15:34:35 [INFO] wnba_data_build: uploading play_by_play_2026.csv (64.3MB) -> sportsdataverse/sportsdataverse-data:espn_wnba_pbp
-2026-12-04 15:34:40 [INFO] wnba_data_build: uploaded play_by_play_2026.csv -> espn_wnba_pbp (asset 1/3)
-2026-12-04 15:34:40 [INFO] wnba_data_build: uploading play_by_play_2026.rds (5.4MB) -> sportsdataverse/sportsdataverse-data:espn_wnba_pbp
-2026-12-04 15:34:43 [INFO] wnba_data_build: uploaded play_by_play_2026.rds -> espn_wnba_pbp (asset 2/3)
-2026-12-04 15:34:43 [INFO] wnba_data_build: uploading play_by_play_2026.parquet (4.8MB) -> sportsdataverse/sportsdataverse-data:espn_wnba_pbp
-2026-12-04 15:34:46 [INFO] wnba_data_build: uploaded play_by_play_2026.parquet -> espn_wnba_pbp (asset 3/3)
-2026-12-04 15:34:54 [INFO] wnba_data_build: stamped espn_wnba_pbp with timestamp.txt, timestamp.json, package_function.txt, package_function.json
-2026-12-04 15:34:54 [INFO] wnba_data_build: pbp 2026: done -- 144409 rows from 354/354 games in 54.4s
-2026-12-04 15:34:54 [INFO] wnba_data_build: pbp 2026: season complete -- 144409 rows
-2026-12-04 15:34:55 [INFO] wnba_data_build: espn_wnba_pbp: release seasons are contiguous
+2026-12-05 16:02:23 [INFO] wnba_data_build: pbp 2026: per-game build starting -- 354 games (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
+2026-12-05 16:02:31 [INFO] wnba_data_build: pbp 2026: 250/354 games collected
+2026-12-05 16:02:47 [INFO] wnba_data_build: wrote ../wnba/pbp/parquet/play_by_play_2026.parquet (4.8MB) + play_by_play_2026.csv.gz (7.5MB) + play_by_play_2026.rds (5.4MB), 144409 rows x 74 cols; manifest n/a (not manifested)
+2026-12-05 16:02:48 [INFO] wnba_data_build: pbp 2026: unchanged on espn_wnba_pbp -- skipped
+2026-12-05 16:02:48 [INFO] wnba_data_build: pbp 2026: done -- 144409 rows from 354/354 games in 25.3s
+2026-12-05 16:02:48 [INFO] wnba_data_build: pbp 2026: season complete -- 144409 rows
+2026-12-05 16:02:48 [INFO] wnba_data_build: espn_wnba_pbp: release seasons are contiguous
 ::endgroup::
 ::group::wnba_data_build team_box 2026
-2026-12-04 15:34:58 [INFO] wnba_data_build: team_box 2026: per-game build starting -- 354 games (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
-2026-12-04 15:35:00 [INFO] wnba_data_build: team_box 2026: 250/354 games collected
-2026-12-04 15:35:03 [INFO] wnba_data_build: wrote ../wnba/team_box/parquet/team_box_2026.parquet (81.1KB) + team_box_2026.csv.gz (48.9KB) + team_box_2026.rds (63.8KB), 708 rows x 88 cols; manifest n/a (not manifested)
-2026-12-04 15:35:04 [INFO] wnba_data_build: uploading team_box_2026.csv (381.8KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_team_boxscores
-2026-12-04 15:35:06 [INFO] wnba_data_build: uploaded team_box_2026.csv -> espn_wnba_team_boxscores (asset 1/3)
-2026-12-04 15:35:06 [INFO] wnba_data_build: uploading team_box_2026.rds (63.8KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_team_boxscores
-2026-12-04 15:35:08 [INFO] wnba_data_build: uploaded team_box_2026.rds -> espn_wnba_team_boxscores (asset 2/3)
-2026-12-04 15:35:08 [INFO] wnba_data_build: uploading team_box_2026.parquet (81.1KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_team_boxscores
-2026-12-04 15:35:10 [INFO] wnba_data_build: uploaded team_box_2026.parquet -> espn_wnba_team_boxscores (asset 3/3)
-2026-12-04 15:35:19 [INFO] wnba_data_build: stamped espn_wnba_team_boxscores with timestamp.txt, timestamp.json, package_function.txt, package_function.json
-2026-12-04 15:35:19 [INFO] wnba_data_build: team_box 2026: done -- 708 rows from 354/354 games in 22.1s
-2026-12-04 15:35:19 [INFO] wnba_data_build: team_box 2026: season complete -- 708 rows
-2026-12-04 15:35:20 [INFO] wnba_data_build: espn_wnba_team_boxscores: release seasons are contiguous
+2026-12-05 16:02:51 [INFO] wnba_data_build: team_box 2026: per-game build starting -- 354 games (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
+2026-12-05 16:02:53 [INFO] wnba_data_build: team_box 2026: 250/354 games collected
+2026-12-05 16:02:55 [INFO] wnba_data_build: wrote ../wnba/team_box/parquet/team_box_2026.parquet (81.1KB) + team_box_2026.csv.gz (48.9KB) + team_box_2026.rds (63.8KB), 708 rows x 88 cols; manifest n/a (not manifested)
+2026-12-05 16:02:55 [INFO] wnba_data_build: team_box 2026: unchanged on espn_wnba_team_boxscores -- skipped
+2026-12-05 16:02:55 [INFO] wnba_data_build: team_box 2026: done -- 708 rows from 354/354 games in 4.9s
+2026-12-05 16:02:55 [INFO] wnba_data_build: team_box 2026: season complete -- 708 rows
+2026-12-05 16:02:56 [INFO] wnba_data_build: espn_wnba_team_boxscores: release seasons are contiguous
 ::endgroup::
 ::group::wnba_data_build player_box 2026
-2026-12-04 15:35:22 [INFO] wnba_data_build: player_box 2026: per-game build starting -- 354 games (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
-2026-12-04 15:35:25 [INFO] wnba_data_build: player_box 2026: 250/354 games collected
-2026-12-04 15:35:29 [INFO] wnba_data_build: wrote ../wnba/player_box/parquet/player_box_2026.parquet (176.9KB) + player_box_2026.csv.gz (436.8KB) + player_box_2026.rds (213.8KB), 8593 rows x 68 cols; manifest n/a (not manifested)
-2026-12-04 15:35:30 [INFO] wnba_data_build: uploading player_box_2026.csv (4.3MB) -> sportsdataverse/sportsdataverse-data:espn_wnba_player_boxscores
-2026-12-04 15:35:32 [INFO] wnba_data_build: uploaded player_box_2026.csv -> espn_wnba_player_boxscores (asset 1/3)
-2026-12-04 15:35:32 [INFO] wnba_data_build: uploading player_box_2026.rds (213.8KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_player_boxscores
-2026-12-04 15:35:34 [INFO] wnba_data_build: uploaded player_box_2026.rds -> espn_wnba_player_boxscores (asset 2/3)
-2026-12-04 15:35:34 [INFO] wnba_data_build: uploading player_box_2026.parquet (176.9KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_player_boxscores
-2026-12-04 15:35:37 [INFO] wnba_data_build: uploaded player_box_2026.parquet -> espn_wnba_player_boxscores (asset 3/3)
-2026-12-04 15:35:45 [INFO] wnba_data_build: stamped espn_wnba_player_boxscores with timestamp.txt, timestamp.json, package_function.txt, package_function.json
-2026-12-04 15:35:45 [INFO] wnba_data_build: player_box 2026: done -- 8593 rows from 354/354 games in 23.3s
-2026-12-04 15:35:45 [INFO] wnba_data_build: player_box 2026: season complete -- 8593 rows
-2026-12-04 15:35:46 [INFO] wnba_data_build: espn_wnba_player_boxscores: release seasons are contiguous
+2026-12-05 16:02:58 [INFO] wnba_data_build: player_box 2026: per-game build starting -- 354 games (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
+2026-12-05 16:03:01 [INFO] wnba_data_build: player_box 2026: 250/354 games collected
+2026-12-05 16:03:03 [INFO] wnba_data_build: wrote ../wnba/player_box/parquet/player_box_2026.parquet (176.9KB) + player_box_2026.csv.gz (436.8KB) + player_box_2026.rds (213.8KB), 8593 rows x 68 cols; manifest n/a (not manifested)
+2026-12-05 16:03:04 [INFO] wnba_data_build: player_box 2026: unchanged on espn_wnba_player_boxscores -- skipped
+2026-12-05 16:03:04 [INFO] wnba_data_build: player_box 2026: done -- 8593 rows from 354/354 games in 5.9s
+2026-12-05 16:03:04 [INFO] wnba_data_build: player_box 2026: season complete -- 8593 rows
+2026-12-05 16:03:04 [INFO] wnba_data_build: espn_wnba_player_boxscores: release seasons are contiguous
 ::endgroup::
 ::group::wnba_data_build player_core 2026
-2026-12-04 15:35:48 [INFO] wnba_data_build: player_core 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
-2026-12-04 15:35:52 [INFO] wnba_data_build: wrote ../wnba/player_core/parquet/player_core_2026.parquet (37.6KB) + player_core_2026.csv (77.6KB) + player_core_2026.rds (24.8KB), 245 rows x 36 cols; manifest n/a (not manifested)
-2026-12-04 15:35:52 [INFO] wnba_data_build: player_core 2026: unchanged on espn_wnba_player_core -- skipped
-2026-12-04 15:35:52 [INFO] wnba_data_build: player_core 2026: done -- 245 rows in 4.5s
-2026-12-04 15:35:52 [INFO] wnba_data_build: player_core 2026: season complete -- 245 rows
-2026-12-04 15:35:53 [INFO] wnba_data_build: espn_wnba_player_core: release seasons are contiguous
+2026-12-05 16:03:06 [INFO] wnba_data_build: player_core 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
+2026-12-05 16:03:09 [INFO] wnba_data_build: wrote ../wnba/player_core/parquet/player_core_2026.parquet (37.6KB) + player_core_2026.csv (77.6KB) + player_core_2026.rds (24.8KB), 245 rows x 36 cols; manifest n/a (not manifested)
+2026-12-05 16:03:09 [INFO] wnba_data_build: player_core 2026: unchanged on espn_wnba_player_core -- skipped
+2026-12-05 16:03:09 [INFO] wnba_data_build: player_core 2026: done -- 245 rows in 2.9s
+2026-12-05 16:03:09 [INFO] wnba_data_build: player_core 2026: season complete -- 245 rows
+2026-12-05 16:03:09 [INFO] wnba_data_build: espn_wnba_player_core: release seasons are contiguous
 ::endgroup::
 ::group::wnba_data_build schedules 2026
-2026-12-04 15:35:55 [INFO] wnba_data_build: schedules 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
-2026-12-04 15:35:55 [INFO] wnba_data_build: wrote ../wnba/schedules/parquet/wnba_schedule_2026.parquet (165.9KB) + wnba_schedule_2026.csv (2.5MB) + wnba_schedule_2026.rds (154.7KB), 356 rows x 79 cols; manifest n/a (not manifested)
-2026-12-04 15:35:56 [INFO] wnba_data_build: schedules 2026: unchanged on espn_wnba_schedules -- skipped
-2026-12-04 15:35:56 [INFO] wnba_data_build: wrote ../wnba/schedules/wnba_schedule_master.parquet (660.7KB), 7042 rows x 80 cols
-2026-12-04 15:35:56 [INFO] wnba_data_build: wrote ../wnba/schedules/wnba_games_in_data_repo.parquet (598.7KB), 5986 rows x 80 cols
-2026-12-04 15:35:56 [INFO] wnba_data_build: unchanged wnba_schedule_master.parquet on espn_wnba_schedules -- skipped
-2026-12-04 15:35:56 [INFO] wnba_data_build: unchanged wnba_schedule_master.csv on espn_wnba_schedules -- skipped
-2026-12-04 15:35:56 [INFO] wnba_data_build: unchanged wnba_games_in_data_repo.parquet on espn_wnba_schedules -- skipped
-2026-12-04 15:35:56 [INFO] wnba_data_build: unchanged wnba_games_in_data_repo.csv on espn_wnba_schedules -- skipped
-2026-12-04 15:35:56 [INFO] wnba_data_build: schedules 2026: done -- 356 rows in 1.7s
-2026-12-04 15:35:56 [INFO] wnba_data_build: schedules 2026: season complete -- 356 rows
-2026-12-04 15:35:57 [INFO] wnba_data_build: espn_wnba_schedules: release seasons are contiguous
+2026-12-05 16:03:11 [INFO] wnba_data_build: schedules 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
+2026-12-05 16:03:12 [INFO] wnba_data_build: wrote ../wnba/schedules/parquet/wnba_schedule_2026.parquet (165.9KB) + wnba_schedule_2026.csv (2.5MB) + wnba_schedule_2026.rds (154.7KB), 356 rows x 79 cols; manifest n/a (not manifested)
+2026-12-05 16:03:12 [INFO] wnba_data_build: schedules 2026: unchanged on espn_wnba_schedules -- skipped
+2026-12-05 16:03:12 [INFO] wnba_data_build: wrote ../wnba/schedules/wnba_schedule_master.parquet (660.7KB), 7042 rows x 80 cols
+2026-12-05 16:03:12 [INFO] wnba_data_build: wrote ../wnba/schedules/wnba_games_in_data_repo.parquet (598.7KB), 5986 rows x 80 cols
+2026-12-05 16:03:13 [INFO] wnba_data_build: unchanged wnba_schedule_master.parquet on espn_wnba_schedules -- skipped
+2026-12-05 16:03:13 [INFO] wnba_data_build: unchanged wnba_schedule_master.csv on espn_wnba_schedules -- skipped
+2026-12-05 16:03:13 [INFO] wnba_data_build: unchanged wnba_games_in_data_repo.parquet on espn_wnba_schedules -- skipped
+2026-12-05 16:03:13 [INFO] wnba_data_build: unchanged wnba_games_in_data_repo.csv on espn_wnba_schedules -- skipped
+2026-12-05 16:03:13 [INFO] wnba_data_build: schedules 2026: done -- 356 rows in 1.4s
+2026-12-05 16:03:13 [INFO] wnba_data_build: schedules 2026: season complete -- 356 rows
+2026-12-05 16:03:13 [INFO] wnba_data_build: espn_wnba_schedules: release seasons are contiguous
 ::endgroup::
 ::group::wnba_data_build shots 2026
-2026-12-04 15:35:59 [INFO] wnba_data_build: shots 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
-2026-12-04 15:36:02 [INFO] wnba_data_build: wrote ../wnba/shots/parquet/shots_2026.parquet (773.1KB) + shots_2026.csv (7.5MB) + shots_2026.rds (868.8KB), 63285 rows x 20 cols; manifest wnba_shots_in_data_repo.csv appended
-2026-12-04 15:36:03 [INFO] wnba_data_build: shots 2026: unchanged on espn_wnba_shots -- skipped
-2026-12-04 15:36:03 [INFO] wnba_data_build: shots 2026: done -- 63285 rows in 3.7s
-2026-12-04 15:36:03 [INFO] wnba_data_build: shots 2026: season complete -- 63285 rows
-2026-12-04 15:36:03 [INFO] wnba_data_build: espn_wnba_shots: release seasons are contiguous
+2026-12-05 16:03:15 [INFO] wnba_data_build: shots 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
+2026-12-05 16:03:18 [INFO] wnba_data_build: wrote ../wnba/shots/parquet/shots_2026.parquet (773.1KB) + shots_2026.csv (7.5MB) + shots_2026.rds (868.8KB), 63285 rows x 20 cols; manifest wnba_shots_in_data_repo.csv appended
+2026-12-05 16:03:18 [INFO] wnba_data_build: shots 2026: unchanged on espn_wnba_shots -- skipped
+2026-12-05 16:03:18 [INFO] wnba_data_build: shots 2026: done -- 63285 rows in 2.9s
+2026-12-05 16:03:18 [INFO] wnba_data_build: shots 2026: season complete -- 63285 rows
+2026-12-05 16:03:19 [INFO] wnba_data_build: espn_wnba_shots: release seasons are contiguous
 ::endgroup::
 ::group::wnba_data_build rosters 2026
-2026-12-04 15:36:05 [INFO] wnba_data_build: rosters 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
-2026-12-04 15:36:06 [INFO] wnba_data_build: wrote ../wnba/rosters/parquet/rosters_2026.parquet (39.3KB) + rosters_2026.csv (91.7KB) + rosters_2026.rds (25.2KB), 221 rows x 36 cols; manifest wnba_rosters_in_data_repo.csv appended
-2026-12-04 15:36:07 [INFO] wnba_data_build: rosters 2026: unchanged on espn_wnba_rosters -- skipped
-2026-12-04 15:36:07 [INFO] wnba_data_build: rosters 2026: done -- 221 rows in 1.3s
-2026-12-04 15:36:07 [INFO] wnba_data_build: rosters 2026: season complete -- 221 rows
-2026-12-04 15:36:07 [INFO] wnba_data_build: espn_wnba_rosters: release seasons are contiguous
+2026-12-05 16:03:21 [INFO] wnba_data_build: rosters 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
+2026-12-05 16:03:21 [INFO] wnba_data_build: wrote ../wnba/rosters/parquet/rosters_2026.parquet (39.3KB) + rosters_2026.csv (91.7KB) + rosters_2026.rds (25.2KB), 221 rows x 36 cols; manifest wnba_rosters_in_data_repo.csv appended
+2026-12-05 16:03:22 [INFO] wnba_data_build: rosters 2026: unchanged on espn_wnba_rosters -- skipped
+2026-12-05 16:03:22 [INFO] wnba_data_build: rosters 2026: done -- 221 rows in 1.0s
+2026-12-05 16:03:22 [INFO] wnba_data_build: rosters 2026: season complete -- 221 rows
+2026-12-05 16:03:22 [INFO] wnba_data_build: espn_wnba_rosters: release seasons are contiguous
 ::endgroup::
 ::group::wnba_data_build player_season_stats 2026
-2026-12-04 15:36:09 [INFO] wnba_data_build: player_season_stats 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
-2026-12-04 15:36:14 [INFO] wnba_data_build: wrote ../wnba/player_season_stats/parquet/player_season_stats_2026.parquet (62.2KB) + player_season_stats_2026.csv (2.4MB) + player_season_stats_2026.rds (75.5KB), 13135 rows x 16 cols; manifest wnba_player_season_stats_in_data_repo.csv appended
-2026-12-04 15:36:14 [INFO] wnba_data_build: player_season_stats 2026: unchanged on espn_wnba_player_season_stats -- skipped
-2026-12-04 15:36:14 [INFO] wnba_data_build: player_season_stats 2026: done -- 13135 rows in 5.3s
-2026-12-04 15:36:14 [INFO] wnba_data_build: player_season_stats 2026: season complete -- 13135 rows
-2026-12-04 15:36:15 [INFO] wnba_data_build: espn_wnba_player_season_stats: release seasons are contiguous
+2026-12-05 16:03:24 [INFO] wnba_data_build: player_season_stats 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
+2026-12-05 16:03:27 [INFO] wnba_data_build: wrote ../wnba/player_season_stats/parquet/player_season_stats_2026.parquet (62.2KB) + player_season_stats_2026.csv (2.4MB) + player_season_stats_2026.rds (75.5KB), 13135 rows x 16 cols; manifest wnba_player_season_stats_in_data_repo.csv appended
+2026-12-05 16:03:28 [INFO] wnba_data_build: player_season_stats 2026: unchanged on espn_wnba_player_season_stats -- skipped
+2026-12-05 16:03:28 [INFO] wnba_data_build: player_season_stats 2026: done -- 13135 rows in 3.9s
+2026-12-05 16:03:28 [INFO] wnba_data_build: player_season_stats 2026: season complete -- 13135 rows
+2026-12-05 16:03:28 [INFO] wnba_data_build: espn_wnba_player_season_stats: release seasons are contiguous
 ::endgroup::
 ::group::wnba_data_build team_season_stats 2026
-2026-12-04 15:36:17 [INFO] wnba_data_build: team_season_stats 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
-2026-12-04 15:36:18 [INFO] wnba_data_build: wrote ../wnba/team_season_stats/parquet/team_season_stats_2026.parquet (13.7KB) + team_season_stats_2026.csv (141.1KB) + team_season_stats_2026.rds (8.1KB), 675 rows x 16 cols; manifest wnba_team_season_stats_in_data_repo.csv appended
-2026-12-04 15:36:19 [INFO] wnba_data_build: team_season_stats 2026: unchanged on espn_wnba_team_season_stats -- skipped
-2026-12-04 15:36:19 [INFO] wnba_data_build: team_season_stats 2026: done -- 675 rows in 1.2s
-2026-12-04 15:36:19 [INFO] wnba_data_build: team_season_stats 2026: season complete -- 675 rows
-2026-12-04 15:36:19 [INFO] wnba_data_build: espn_wnba_team_season_stats: release seasons are contiguous
+2026-12-05 16:03:30 [INFO] wnba_data_build: team_season_stats 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
+2026-12-05 16:03:31 [INFO] wnba_data_build: wrote ../wnba/team_season_stats/parquet/team_season_stats_2026.parquet (13.7KB) + team_season_stats_2026.csv (141.1KB) + team_season_stats_2026.rds (8.1KB), 675 rows x 16 cols; manifest wnba_team_season_stats_in_data_repo.csv appended
+2026-12-05 16:03:31 [INFO] wnba_data_build: team_season_stats 2026: unchanged on espn_wnba_team_season_stats -- skipped
+2026-12-05 16:03:31 [INFO] wnba_data_build: team_season_stats 2026: done -- 675 rows in 0.9s
+2026-12-05 16:03:31 [INFO] wnba_data_build: team_season_stats 2026: season complete -- 675 rows
+2026-12-05 16:03:32 [INFO] wnba_data_build: espn_wnba_team_season_stats: release seasons are contiguous
 ::endgroup::
 ::group::wnba_data_build standings 2026
-2026-12-04 15:36:21 [INFO] wnba_data_build: standings 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
-2026-12-04 15:36:21 [INFO] wnba_data_build: wrote ../wnba/standings/parquet/standings_2026.parquet (13.7KB) + standings_2026.csv (71.6KB) + standings_2026.rds (4.4KB), 345 rows x 24 cols; manifest wnba_standings_in_data_repo.csv appended
-2026-12-04 15:36:22 [INFO] wnba_data_build: standings 2026: unchanged on espn_wnba_standings -- skipped
-2026-12-04 15:36:22 [INFO] wnba_data_build: standings 2026: done -- 345 rows in 0.7s
-2026-12-04 15:36:22 [INFO] wnba_data_build: standings 2026: season complete -- 345 rows
-2026-12-04 15:36:22 [INFO] wnba_data_build: espn_wnba_standings: release seasons are contiguous
+2026-12-05 16:03:33 [INFO] wnba_data_build: standings 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
+2026-12-05 16:03:34 [INFO] wnba_data_build: wrote ../wnba/standings/parquet/standings_2026.parquet (13.7KB) + standings_2026.csv (71.6KB) + standings_2026.rds (4.4KB), 345 rows x 24 cols; manifest wnba_standings_in_data_repo.csv appended
+2026-12-05 16:03:34 [INFO] wnba_data_build: standings 2026: unchanged on espn_wnba_standings -- skipped
+2026-12-05 16:03:34 [INFO] wnba_data_build: standings 2026: done -- 345 rows in 0.5s
+2026-12-05 16:03:34 [INFO] wnba_data_build: standings 2026: season complete -- 345 rows
+2026-12-05 16:03:34 [INFO] wnba_data_build: espn_wnba_standings: release seasons are contiguous
 ::endgroup::
 ::group::wnba_data_build game_rosters 2026
-2026-12-04 15:36:24 [INFO] wnba_data_build: game_rosters 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
-2026-12-04 15:36:35 [INFO] wnba_data_build: wrote ../wnba/game_rosters/parquet/game_rosters_2026.parquet (63.1KB) + game_rosters_2026.csv (2.1MB) + game_rosters_2026.rds (88.0KB), 8593 rows x 22 cols; manifest wnba_game_rosters_in_data_repo.csv appended
-2026-12-04 15:36:36 [INFO] wnba_data_build: game_rosters 2026: unchanged on espn_wnba_game_rosters -- skipped
-2026-12-04 15:36:36 [INFO] wnba_data_build: game_rosters 2026: done -- 8593 rows in 11.2s
-2026-12-04 15:36:36 [INFO] wnba_data_build: game_rosters 2026: season complete -- 8593 rows
-2026-12-04 15:36:36 [INFO] wnba_data_build: espn_wnba_game_rosters: release seasons are contiguous
+2026-12-05 16:03:36 [INFO] wnba_data_build: game_rosters 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
+2026-12-05 16:03:42 [INFO] wnba_data_build: wrote ../wnba/game_rosters/parquet/game_rosters_2026.parquet (63.1KB) + game_rosters_2026.csv (2.1MB) + game_rosters_2026.rds (88.0KB), 8593 rows x 22 cols; manifest wnba_game_rosters_in_data_repo.csv appended
+2026-12-05 16:03:42 [INFO] wnba_data_build: game_rosters 2026: unchanged on espn_wnba_game_rosters -- skipped
+2026-12-05 16:03:42 [INFO] wnba_data_build: game_rosters 2026: done -- 8593 rows in 6.0s
+2026-12-05 16:03:42 [INFO] wnba_data_build: game_rosters 2026: season complete -- 8593 rows
+2026-12-05 16:03:43 [INFO] wnba_data_build: espn_wnba_game_rosters: release seasons are contiguous
 ::endgroup::
 ::group::wnba_data_build officials 2026
-2026-12-04 15:36:38 [INFO] wnba_data_build: officials 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
-2026-12-04 15:36:44 [INFO] wnba_data_build: wrote ../wnba/officials/parquet/officials_2026.parquet (11.0KB) + officials_2026.csv (87.5KB) + officials_2026.rds (9.1KB), 1078 rows x 11 cols; manifest wnba_officials_in_data_repo.csv appended
-2026-12-04 15:36:44 [INFO] wnba_data_build: officials 2026: unchanged on espn_wnba_officials -- skipped
-2026-12-04 15:36:44 [INFO] wnba_data_build: officials 2026: done -- 1078 rows in 6.1s
-2026-12-04 15:36:44 [INFO] wnba_data_build: officials 2026: season complete -- 1078 rows
-2026-12-04 15:36:45 [INFO] wnba_data_build: espn_wnba_officials: release seasons are contiguous
+2026-12-05 16:03:45 [INFO] wnba_data_build: officials 2026: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main via http)
+2026-12-05 16:03:48 [INFO] wnba_data_build: wrote ../wnba/officials/parquet/officials_2026.parquet (11.0KB) + officials_2026.csv (87.5KB) + officials_2026.rds (9.1KB), 1078 rows x 11 cols; manifest wnba_officials_in_data_repo.csv appended
+2026-12-05 16:03:48 [INFO] wnba_data_build: officials 2026: unchanged on espn_wnba_officials -- skipped
+2026-12-05 16:03:48 [INFO] wnba_data_build: officials 2026: done -- 1078 rows in 3.6s
+2026-12-05 16:03:48 [INFO] wnba_data_build: officials 2026: season complete -- 1078 rows
+2026-12-05 16:03:49 [INFO] wnba_data_build: espn_wnba_officials: release seasons are contiguous
 ::endgroup::
 season 2026 EXIT=0
 pushed: WNBA Data Update (Start: 2026 End: 2026) (attempt 1)
