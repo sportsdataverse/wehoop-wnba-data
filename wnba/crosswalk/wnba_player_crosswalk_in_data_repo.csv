@@ -19,7 +19,7 @@ season,row_count,generated_at_utc,source_endpoint
 2019,170,2026-12-05 19:04:31 UTC,wehoop::wnba_player_crosswalk()
 2020,163,2026-12-05 19:05:45 UTC,wehoop::wnba_player_crosswalk()
 2021,175,2026-12-05 19:07:03 UTC,wehoop::wnba_player_crosswalk()
-2022,186,2026-10-26 13:33:28 UTC,wehoop::wnba_player_crosswalk()
+2022,186,2026-12-05 19:08:19 UTC,wehoop::wnba_player_crosswalk()
 2023,176,2026-10-26 13:34:13 UTC,wehoop::wnba_player_crosswalk()
 2024,171,2026-10-26 13:34:58 UTC,wehoop::wnba_player_crosswalk()
 2025,212,2026-10-26 13:35:43 UTC,wehoop::wnba_player_crosswalk()
