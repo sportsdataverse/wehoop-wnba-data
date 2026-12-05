@@ -116,8 +116,8 @@ def test_second_chance_box_counts_in_order_index_order(order_on):
     assert int(team["sc_pts"].sum()) == int(g["sc_play_pts"].sum()) == 15
 
 
-def test_second_chance_without_order_columns_is_unchanged(order_on):
-    # a pbp built without v3_placement (no order columns) counts in game_play_number order, switch or not
+def test_second_chance_without_order_columns_is_unchanged(order_off):
+    # a pbp built without v3_placement (no order columns) counts in game_play_number order with the switch off
     g = _fixture(401856909).drop(*ORDER_COLS)
     out = reshapers.pbp_with_second_chance(g)
     want = second_chance_plays(g, league="wnba").with_columns(
@@ -446,3 +446,14 @@ def test_in_play_order_returns_the_frame_when_no_game_qualifies():
         ]
     )
     assert reshapers._in_play_order(frame) is frame
+
+
+def test_a_box_built_with_the_switch_on_refuses_a_pbp_without_order_columns(order_on):
+    # a stale pbp (built with the switch off) would silently give array-order second-chance counts
+    g = _fixture(401856909).drop(*ORDER_COLS)
+    box = g.select("game_id", "team_id").unique().drop_nulls()
+    with pytest.raises(ValueError, match="SDV_PBP_EVENT_ORDER=1 but the pbp has no order_index"):
+        reshapers.team_box_with_second_chance(box, g)
+    with pytest.raises(ValueError, match="no order_index"):
+        reshapers.pbp_with_second_chance(g)
+    assert reshapers._in_play_order(g.clear()).height == 0  # an empty pbp has nothing to count

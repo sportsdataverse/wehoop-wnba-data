@@ -840,9 +840,16 @@ def _in_play_order(pbp: pl.DataFrame) -> pl.DataFrame:
     ``+resequenced`` form, and the R1 / R2 and scores-kept fallbacks, whose ``order_index`` is also the play
     order) and a distinct, non-null ``order_index`` has ``game_play_number`` replaced by ``order_index + 1``.
     Any other game (a partial or duplicated index, a null ``order_source``) keeps ESPN's numbering. A frame
-    without ``order_index`` / ``order_source`` or with no such game is returned itself (the same object).
+    without ``order_index`` / ``order_source`` is returned itself (the same object) with the switch off; with
+    ``SDV_PBP_EVENT_ORDER=1`` a non-empty one raises ``ValueError``, so a box built with the switch on never
+    silently counts a stale array-order pbp. A frame with no usable game is returned itself.
     """
     if "order_index" not in pbp.columns or "order_source" not in pbp.columns:
+        if pbp.height and event_order.enabled():
+            raise ValueError(
+                "SDV_PBP_EVENT_ORDER=1 but the pbp has no order_index / order_source (a pbp built with the "
+                "switch off): rebuild the pbp with the switch on before counting second chances from it"
+            )
         return pbp
     game = pl.col("game_id") if "game_id" in pbp.columns else pl.lit(0)
     idx = pl.col("order_index").cast(pl.Int64, strict=False)

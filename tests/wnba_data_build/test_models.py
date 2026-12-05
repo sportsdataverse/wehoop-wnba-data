@@ -72,3 +72,18 @@ def test_schedules_date_columns_survive_name_shadowing():
     assert schema["game_date"] == pl.Date
     assert schema["game_date_time"] == pl.Datetime(time_unit="us", time_zone="America/New_York")
     assert schema["date"] == pl.Utf8  # the column actually named `date` is a string
+
+
+def test_flag_only_pbp_columns_are_documented_but_not_required():
+    from wnba_data_build import docs
+    from wnba_data_build.models import FLAG_ONLY_COLUMNS
+
+    cols = set(FLAG_ONLY_COLUMNS["pbp"])
+    assert cols == {"order_index", "order_repair", "order_source", "v3_game_id", "v3_action_number"}
+    assert not cols & set(polars_schema("pbp"))  # a flag-off frame must not be asked for them
+    table = docs.column_table("pbp")
+    for c in cols:
+        row = next(line for line in table.splitlines() if line.startswith(f"| `{c}` |"))
+        assert "SDV_PBP_EVENT_ORDER=1" in row
+    g = pl.DataFrame({"order_index": ["x"]})
+    assert any("flag-only 'order_index'" in p for p in check_frame("pbp", g))

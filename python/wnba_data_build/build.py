@@ -218,6 +218,7 @@ def build_season(
     frames: list[pl.DataFrame] = []
     missing: list[int] = []
     failed: list[tuple[int, str]] = []
+    empty: list[int] = []  # readable payload, reshaped to no rows
 
     def _read_reshape(gid: int):
         try:
@@ -247,6 +248,8 @@ def build_season(
             failed.append((gid, frame))
         elif frame is not None:
             frames.append(frame)
+        else:
+            empty.append(gid)
         if n % _PROGRESS_EVERY == 0:
             log.info("%s %s: %d/%d games collected", dataset, season, n, len(game_ids))
     allowed = {int(g) for g in allow_failed_games}
@@ -260,6 +263,15 @@ def build_season(
             )
         missing = [g for g in missing if g not in allowed]
         failed = [(g, e) for g, e in failed if g not in allowed]
+    if empty:
+        # a readable payload that yields no rows (a game with no plays / box) is not a failure, but it is named
+        log.warning(
+            "%s %s: %d game(s) reshaped to no rows and are left out of the season: %s",
+            dataset,
+            season,
+            len(empty),
+            ", ".join(map(str, empty[:_SHOW_FAILED])),
+        )
     if missing or failed:
         detail = [f"{g} (no readable payload)" for g in missing] + [f"{g} ({e})" for g, e in failed]
         raise BuildError(

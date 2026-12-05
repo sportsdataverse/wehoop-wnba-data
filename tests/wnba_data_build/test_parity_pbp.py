@@ -41,12 +41,14 @@ def _assert_no_invented_line(py: pl.DataFrame) -> None:
     no_line = py.filter(pl.col("game_spread_available") == False)  # noqa: E712
     for c in ("game_spread", "home_team_spread"):
         assert no_line.get_column(c).null_count() == no_line.height, f"{c} set on a no-line row"
+
+
 # sportsdataverse-py #1412: the second-chance play flags the pbp build appends (test_second_chance.py
 # checks their values against a hand count).
 # sportsdataverse-py #1491: with SDV_PBP_EVENT_ORDER=1 the build places the rows by the v3 event order
 # and appends these five (test_event_order.py checks the order); without it the build carries none.
 ORDER_COLS = ("order_index", "order_repair", "order_source", "v3_game_id", "v3_action_number")
-ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"], *ORDER_COLS)
+ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"])
 # With SDV_PBP_EVENT_ORDER=1 these keep their array-order sequence by row position inside a placed tick
 # (sportsdataverse-py espn_order_repairs: ESPN derives them from neighbouring rows), so keyed by
 # game_play_number they differ from the array-order oracle by design; left out of the value comparison.
@@ -66,9 +68,18 @@ def test_pbp_parity(season, tmp_path):
         f"athlete_name_1 resolved on {matched}/{has_id.height} id-bearing rows"
     )
     oracle = FX / "released" / f"play_by_play_{season}.parquet"
-    sample = [c for c in pl.read_parquet_schema(str(oracle)) if c not in KEYS and c not in SCORE_COLS + LINE_COLS]
+    sample = [
+        c
+        for c in pl.read_parquet_schema(str(oracle))
+        if c not in KEYS and c not in SCORE_COLS + LINE_COLS
+    ]
     if event_order.enabled():
         sample = [c for c in sample if not POSITIONAL.match(c)]
+    # the placement columns exist only with the switch on: an unset switch must leak none of them
+    if event_order.enabled():
+        assert set(ORDER_COLS) <= set(py.columns)
+    else:
+        assert not set(ORDER_COLS) & set(py.columns), sorted(set(ORDER_COLS) & set(py.columns))
     assert "score_source" in py.columns
     _assert_no_invented_line(py)
     for c in SCORE_COLS + LINE_COLS:  # left the value comparison; keep the dtype contract
@@ -78,7 +89,7 @@ def test_pbp_parity(season, tmp_path):
         oracle,
         keys=KEYS,
         sample_cols=sample,
-        py_only_additive=ADDITIVE_COLS,
+        py_only_additive=ADDITIVE_COLS + (ORDER_COLS if event_order.enabled() else ()),
         # pbp column order is payload-first-seen; the raw repo has been
         # re-scraped since the oracle was compiled (the released 2025 and
         # 2026 assets already disagree on order), so order is not asserted.

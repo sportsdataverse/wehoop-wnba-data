@@ -42,7 +42,7 @@ from pathlib import Path
 import polars as pl
 
 from wnba_data_build.config import REGISTRY
-from wnba_data_build.models import MODELS, polars_schema
+from wnba_data_build.models import FLAG_ONLY_COLUMNS, MODELS, polars_schema
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCS_DIR = REPO_ROOT / "docs" / "datasets"
@@ -253,6 +253,9 @@ def column_table(dataset: str) -> str:
     lines = ["| col_name | type | description |", "|---|---|---|"]
     for name, dtype in polars_schema(dataset).items():
         lines.append(f"| `{name}` | {dtype} | {descriptions.get(name, '')} |")
+    for name, dtype in FLAG_ONLY_COLUMNS.get(dataset, pl.Schema()).items():
+        text = f"{descriptions.get(name, '')} Only present when built with `SDV_PBP_EVENT_ORDER=1`."
+        lines.append(f"| `{name}` | {dtype} | {text.strip()} |")
     return "\n".join(lines) + "\n"
 
 

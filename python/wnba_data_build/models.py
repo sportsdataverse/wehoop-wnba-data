@@ -727,6 +727,23 @@ def polars_schema(dataset: str) -> pl.Schema:
     return pl.Schema(fields)
 
 
+#: Columns a dataset carries only when it is built with ``SDV_PBP_EVENT_ORDER=1`` (sportsdataverse-py
+#: ``v3_placement=True``). They are NOT in the models above: a flag-off build carries none of them, and
+#: ``check_frame`` requires every declared column. ``check_frame`` still checks their dtypes when present and
+#: ``docs.column_table`` lists them, marked flag-only.
+FLAG_ONLY_COLUMNS: dict[str, pl.Schema] = {
+    "pbp": pl.Schema(
+        {
+            "order_index": pl.Int64,
+            "order_repair": pl.Utf8,
+            "order_source": pl.Utf8,
+            "v3_game_id": pl.Utf8,
+            "v3_action_number": pl.Int64,
+        }
+    )
+}
+
+
 def check_frame(dataset: str, frame: pl.DataFrame) -> list[str]:
     """Frame-level schema check. Returns problems; empty means it matches.
 
@@ -746,4 +763,9 @@ def check_frame(dataset: str, frame: pl.DataFrame) -> list[str]:
         if dtype == pl.Int64 and actual in widenable:
             continue
         problems.append(f"{dataset}: {name!r} is {actual}, declared {dtype}")
+    for name, dtype in FLAG_ONLY_COLUMNS.get(dataset, pl.Schema()).items():
+        if name in frame.columns and frame.schema[name] != dtype:
+            problems.append(
+                f"{dataset}: flag-only {name!r} is {frame.schema[name]}, declared {dtype}"
+            )
     return problems

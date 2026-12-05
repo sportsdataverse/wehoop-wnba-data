@@ -586,3 +586,28 @@ def test_v3_check_skips_an_exempt_game_when_the_other_keeps_espn_scores():
     with pytest.raises(BuildError, match="no game placed"):
         build._check_v3_placement(g, SEASON, allow_fallback=False)
     build._check_v3_placement(g, SEASON, allow_fallback=False, exempt=[int(g["game_id"].max())])
+
+
+def test_a_game_that_reshapes_to_no_rows_is_named_in_the_log(monkeypatch, tmp_path):
+    monkeypatch.delenv(event_order.ENV, raising=False)
+    warned = []
+    monkeypatch.setattr(build.log, "warning", lambda msg, *a: warned.append(msg % a))
+
+    def reshaper(final, *, season, game_id):
+        if game_id == 2:
+            return pl.DataFrame()
+        return pl.DataFrame({"game_id": [game_id], "season": [season], "game_play_number": [1]})
+
+    monkeypatch.setitem(reshapers.RESHAPERS, "pbp", reshaper)
+    monkeypatch.setitem(reshapers.SEASON_POSTPROCESS, "pbp", lambda out, base: out)
+    raw = _raw(tmp_path, {1: "2026-12-01T00:30Z", 2: "2026-12-01T00:30Z"})
+    out = build_season("pbp", SEASON, base=tmp_path / "o", raw_root=raw)
+    assert out["game_id"].to_list() == [1]
+    assert any("1 game(s) reshaped to no rows" in m and "2" in m for m in warned), warned
+
+
+def test_v3_check_accepts_a_season_whose_games_all_keep_espn_scores():
+    # sdv-py places only rebuilt-score games (espn_v3_placement: a scores-kept game stays in array order by
+    # design), so a season with no rebuilt game has nothing to place and is not a missing-release signal
+    g = _two_games(["espn_array", "espn_array"]).with_columns(pl.lit("espn").alias("score_source"))
+    build._check_v3_placement(g, SEASON, allow_fallback=False)
