@@ -603,7 +603,30 @@ def test_a_game_that_reshapes_to_no_rows_is_named_in_the_log(monkeypatch, tmp_pa
     raw = _raw(tmp_path, {1: "2026-12-01T00:30Z", 2: "2026-12-01T00:30Z"})
     out = build_season("pbp", SEASON, base=tmp_path / "o", raw_root=raw)
     assert out["game_id"].to_list() == [1]
-    assert any("1 game(s) reshaped to no rows" in m and "2" in m for m in warned), warned
+    # the exact id, and only that id (a substring check on "2" matches the count, season or any id)
+    assert [m for m in warned if "reshaped to no rows" in m] == [
+        f"pbp {SEASON}: 1 game(s) reshaped to no rows and are left out of the season: 2"
+    ], warned
+
+
+def test_the_empty_game_warning_caps_the_listed_ids(monkeypatch, tmp_path):
+    monkeypatch.delenv(event_order.ENV, raising=False)
+    warned = []
+    monkeypatch.setattr(build.log, "warning", lambda msg, *a: warned.append(msg % a))
+
+    def reshaper(final, *, season, game_id):
+        if game_id > 1:
+            return pl.DataFrame()
+        return pl.DataFrame({"game_id": [game_id], "season": [season], "game_play_number": [1]})
+
+    monkeypatch.setitem(reshapers.RESHAPERS, "pbp", reshaper)
+    monkeypatch.setitem(reshapers.SEASON_POSTPROCESS, "pbp", lambda out, base: out)
+    raw = _raw(tmp_path, {g: "2026-12-01T00:30Z" for g in range(1, 14)})
+    build_season("pbp", SEASON, base=tmp_path / "o", raw_root=raw)
+    (msg,) = [m for m in warned if "reshaped to no rows" in m]
+    shown = msg.split("season: ")[1]
+    assert "12 game(s)" in msg and shown.endswith("(+2 more)"), msg
+    assert len(shown.split(" (+")[0].split(", ")) == build._SHOW_FAILED
 
 
 def test_v3_check_accepts_a_season_whose_games_all_keep_espn_scores():

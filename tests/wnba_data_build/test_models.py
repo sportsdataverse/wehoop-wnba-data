@@ -87,3 +87,23 @@ def test_flag_only_pbp_columns_are_documented_but_not_required():
         assert "SDV_PBP_EVENT_ORDER=1" in row
     g = pl.DataFrame({"order_index": ["x"]})
     assert any("flag-only 'order_index'" in p for p in check_frame("pbp", g))
+
+
+def test_a_correct_flag_on_pbp_frame_passes_and_int32_widens():
+    from wnba_data_build.models import FLAG_ONLY_COLUMNS
+
+    ok = pl.DataFrame(schema=polars_schema("pbp")).with_columns(
+        [pl.lit(None, dtype=d).alias(n) for n, d in FLAG_ONLY_COLUMNS["pbp"].items()]
+    )
+    assert check_frame("pbp", ok) == []
+    # Int32 where Int64 is declared widens, exactly as it does for a required column
+    assert check_frame("pbp", ok.with_columns(pl.col("order_index").cast(pl.Int32))) == []
+    # a wrong type and a narrowing the other way are still refused
+    assert any(
+        "flag-only 'order_index'" in p
+        for p in check_frame("pbp", ok.with_columns(pl.col("order_index").cast(pl.Utf8)))
+    )
+    assert any(
+        "flag-only 'v3_game_id'" in p
+        for p in check_frame("pbp", ok.with_columns(pl.col("v3_game_id").cast(pl.Int64)))
+    )
