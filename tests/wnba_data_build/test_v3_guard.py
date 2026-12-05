@@ -621,11 +621,15 @@ def test_the_empty_game_warning_caps_the_listed_ids(monkeypatch, tmp_path):
 
     monkeypatch.setitem(reshapers.RESHAPERS, "pbp", reshaper)
     monkeypatch.setitem(reshapers.SEASON_POSTPROCESS, "pbp", lambda out, base: out)
-    raw = _raw(tmp_path, {g: "2026-12-01T00:30Z" for g in range(1, 14)})
+    extra = 2
+    n_empty = build._SHOW_FAILED + extra
+    raw = _raw(
+        tmp_path, {g: "2026-12-01T00:30Z" for g in range(1, n_empty + 2)}
+    )  # game 1 has rows, the rest do not
     build_season("pbp", SEASON, base=tmp_path / "o", raw_root=raw)
     (msg,) = [m for m in warned if "reshaped to no rows" in m]
     shown = msg.split("season: ")[1]
-    assert "12 game(s)" in msg and shown.endswith("(+2 more)"), msg
+    assert f"{n_empty} game(s)" in msg and shown.endswith(f"(+{extra} more)"), msg
     assert len(shown.split(" (+")[0].split(", ")) == build._SHOW_FAILED
 
 

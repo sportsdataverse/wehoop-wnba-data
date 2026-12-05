@@ -270,7 +270,8 @@ def build_season(
             dataset,
             season,
             len(empty),
-            ", ".join(map(str, empty[:_SHOW_FAILED])) + (f" (+{len(empty) - _SHOW_FAILED} more)" if len(empty) > _SHOW_FAILED else ""),
+            ", ".join(map(str, empty[:_SHOW_FAILED]))
+            + (f" (+{len(empty) - _SHOW_FAILED} more)" if len(empty) > _SHOW_FAILED else ""),
         )
     if missing or failed:
         detail = [f"{g} (no readable payload)" for g in missing] + [f"{g} ({e})" for g, e in failed]

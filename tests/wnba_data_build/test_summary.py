@@ -89,3 +89,21 @@ def test_render_produces_markdown():
     assert "## WNBA data run summary" in out
     assert "`espn_wnba_pbp`" in out
     assert "| 2026 | 0 |" in out
+
+
+def test_a_skipped_r_upload_is_not_listed_as_updated():
+    """With SDV_R_UPLOAD_PBP unset the R scripts say "Skipped ...", never "Updated ...", so no tag is reported."""
+    import re
+    from pathlib import Path
+
+    r_dir = Path(__file__).resolve().parents[2] / "R"
+    skipped = []
+    for script in sorted(r_dir.glob("espn_wnba_0[123]*.R")):
+        skipped += re.findall(
+            r'msg_done = if \(r_upload_pbp\) "[^"]*" else "([^"]*)"',
+            script.read_text(encoding="utf-8"),
+        )
+    assert len(skipped) == 3, skipped  # pbp, team_box, player_box
+    lines = [m.replace("{y}", "2026") for m in skipped]
+    assert all(m.startswith("Skipped ") for m in lines), lines
+    assert updated_tags(lines) == []
