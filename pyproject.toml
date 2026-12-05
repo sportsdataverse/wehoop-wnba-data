@@ -45,8 +45,9 @@ wnba_data_build = ["column_descriptions.yaml"]
 # The helper_wnba_* producers landed on sdv-py main in #249.
 # Pinned to a reviewed sdv-py commit (the basketball event-order fixes, now 0373295, sdv-py #1498);
 # move the rev deliberately, then uv lock and check the locked commit.
-# Moved to a086acc (sdv-py #1524/#1528, the pbp descriptor flags): the only basketball commits since
-# 0373295 append columns after the order step (#1524, #1528) or drop player injuries (#1508); no row moves.
+# Moved to a086acc (sdv-py #1524/#1528, the pbp descriptor flags): of the commits since 0373295, the only ones
+# touching code this build imports append columns after the order step (#1524, #1528) or drop player injuries
+# (#1508); no row moves.
 [tool.uv.sources]
 sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "a086acc5a925c8134c5c994c5d90d84e229b3bd8" }
 
