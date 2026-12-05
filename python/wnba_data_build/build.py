@@ -208,9 +208,12 @@ def build_season(
         root,
         mode,
     )
+    exempt_v3: list[int] = []
     if spec.reshaper == "pbp" and event_order.enabled():
         # read the season's v3 inputs once, before the pool; name the games the release cannot place yet
-        v3_guard.prepare(season, game_ids, ingest.season_schedule_starts(season, raw_root=root))
+        exempt_v3 = v3_guard.prepare(
+            season, game_ids, ingest.season_schedule_starts(season, raw_root=root)
+        )
     reshape = reshapers.RESHAPERS[spec.reshaper]
     frames: list[pl.DataFrame] = []
     missing: list[int] = []
@@ -278,7 +281,7 @@ def build_season(
     if spec.reshaper in reshapers.SEASON_POSTPROCESS:
         out = reshapers.SEASON_POSTPROCESS[spec.reshaper](out, base=base)
     if spec.reshaper == "pbp" and event_order.enabled():
-        _check_v3_placement(out, season, allow_fallback=allow_v3_fallback)
+        _check_v3_placement(out, season, allow_fallback=allow_v3_fallback, exempt=exempt_v3)
     io.write_dataset(out, spec, season, base=base)
     if publish_release or dry_run:
         publish.publish_dataset(spec, season, base=base, dry_run=dry_run)
@@ -331,16 +334,19 @@ def _check_not_started(
         )
 
 
-def _check_v3_placement(out: pl.DataFrame, season: int, *, allow_fallback: bool) -> None:
-    """Log how many games the v3 order placed, and fail a v3-era season that placed none.
+def _check_v3_placement(
+    out: pl.DataFrame, season: int, *, allow_fallback: bool, exempt: Iterable[int] = ()
+) -> None:
+    """Log how many games the v3 order placed, and fail a v3-era season with a rebuilt game it did not place.
 
     Only a game whose score is rebuilt can be placed (a game that keeps ESPN's
     posted scores stays in array order). Each game that falls back for want of
     v3 rows or a crosswalk row raises sdv-py's ``V3PlacementWarning`` as an error
     under ``cli.main`` (``v3_guard.fail_on_fallback``), which fails the season
     before this check, unless ``v3_guard.exempt_games`` exempts it (no v3 rows, within
-    the lag of the v3 release's latest game date). A season with rebuilt games and no placed game means the season's v3
-    release or crosswalk was missing, which must not pass silently either.
+    the lag of the v3 release's latest game date); ``exempt`` carries those ids, which this check skips.
+    A rebuilt game that fell back without a warning (sdv-py falls back silently when under 95% of its rows
+    align with the v3 rows) is not placed either, so every non-exempt rebuilt-score game must be placed.
     """
     from sportsdataverse.basketball.espn_order_repairs import SOURCE_V3
     from sportsdataverse.basketball.espn_v3_placement import FIRST_V3_SEASON
@@ -366,15 +372,30 @@ def _check_v3_placement(out: pl.DataFrame, season: int, *, allow_fallback: bool)
     )
     if season < FIRST_V3_SEASON:
         return
-    if n_rebuilt and n_placed < n_rebuilt:
+    skip = {int(g) for g in exempt}
+    unplaced = [
+        int(g)
+        for g, rebuilt, placed in games.select("game_id", "rebuilt", "placed").iter_rows()
+        if rebuilt and not placed and int(g) not in skip
+    ]
+    if not unplaced:
+        return
+    if allow_fallback:
         log.warning(
             "pbp %s: %d rebuilt-score game(s) fell back to R1/R2 (see the V3PlacementWarning lines)",
             season,
-            n_rebuilt - n_placed,
+            len(unplaced),
         )
-    if n_rebuilt and not n_placed and not allow_fallback:
+        return
+    if not n_placed:
         raise BuildError(
             f"pbp {season}: no game placed by the v3 order although the season is {FIRST_V3_SEASON}+ "
-            "(is the wnba_stats_pbp release or the wnba schedule crosswalk missing?); "
+            "(is the nba_stats_pbp release or the nba_crosswalk schedule crosswalk missing?); "
             "pass --allow-v3-fallback to accept"
         )
+    raise BuildError(
+        f"pbp {season}: {len(unplaced)} of {n_rebuilt} rebuilt-score game(s) were not placed by the v3 order "
+        "and are not exempt (a fallback that raised no V3PlacementWarning, e.g. under 95% of the game's rows "
+        f"align with the v3 rows): {', '.join(map(str, unplaced[:_SHOW_FAILED]))}; "
+        "pass --allow-v3-fallback to accept"
+    )

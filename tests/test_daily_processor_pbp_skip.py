@@ -39,13 +39,13 @@ if [ "$ds" = "pbp" ] && [ "${FAKE_PBP_FAILS:-1}" = "1" ]; then
   mkdir -p ../wnba/pbp/parquet
   echo new > ../wnba/pbp/parquet/play_by_play_2026.parquet
   echo new > ../wnba/pbp/parquet/play_by_play_2027.parquet
-  exit 7
+  exit "${FAKE_PBP_RC:-7}"
 fi
 exit 0
 """
 
 
-def _run(tmp_path: Path, pbp_fails: bool) -> tuple[list[str], int, Path]:
+def _run(tmp_path: Path, pbp_fails: bool, pbp_rc: int = 7) -> tuple[list[str], int, Path]:
     text = SCRIPT.read_text(encoding="utf-8")
     functions = _function(text, "discard_local_pbp") + _function(text, "run_py")
     repo = tmp_path / "repo"
@@ -56,6 +56,7 @@ def _run(tmp_path: Path, pbp_fails: bool) -> tuple[list[str], int, Path]:
     bindir = tmp_path / "bin"
     bindir.mkdir()
     (bindir / "uv").write_text(FAKE_UV, encoding="utf-8", newline="\n")
+    (bindir / "uv").chmod(0o755)  # bash runs it through PATH; Linux needs the executable bit
     log = tmp_path / "uv.log"
     log.write_text("")
     driver = tmp_path / "driver.sh"
@@ -75,6 +76,7 @@ def _run(tmp_path: Path, pbp_fails: bool) -> tuple[list[str], int, Path]:
         "REPO": repo.as_posix(),
         "FAKE_UV_LOG": log.as_posix(),
         "FAKE_PBP_FAILS": "1" if pbp_fails else "0",
+        "FAKE_PBP_RC": str(pbp_rc),
         "PATH": bindir.as_posix() + os.pathsep + os.environ["PATH"],
     }
     res = subprocess.run(
@@ -98,3 +100,13 @@ def test_a_good_pbp_runs_every_dataset_and_keeps_its_files(tmp_path):
     ran, rc, repo = _run(tmp_path, pbp_fails=False)
     assert ran == ["pbp", "team_box", "player_box", "shots", "schedules"]
     assert rc == 0
+
+
+def test_a_published_pbp_with_a_release_gap_keeps_its_files_and_runs_the_rest(tmp_path):
+    ran, rc, repo = _run(
+        tmp_path, pbp_fails=True, pbp_rc=3
+    )  # exit 3: built and published, then the gap check
+    assert ran == ["pbp", "team_box", "player_box", "shots", "schedules"]
+    assert rc == 3  # the failure stays visible in the season status
+    parquet = repo / "wnba" / "pbp" / "parquet"
+    assert (parquet / "play_by_play_2026.parquet").read_text().strip() == "new"  # not discarded

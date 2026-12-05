@@ -168,7 +168,9 @@ for i in $(seq "${START_YEAR}" "${END_YEAR}"); do
       # game_json games yet (a failed game or a 0-game reshape still fails the dataset).
       (cd python && uv run python -m wnba_data_build --dataset "$ds" --base ../wnba -s "$i" -e "$i" --publish --allow-empty) || {
         rc=$?; echo "::warning ::wnba_data_build $ds for season $i exited with code $rc"; SEASON_RC=$rc
-        if [ "$ds" = "pbp" ]; then PBP_FAILED=1; discard_local_pbp wnba/pbp; fi
+        # exit 3 (cli.EXIT_PUBLISHED_GAP) = built and published, then the release has a season gap:
+        # that pbp is out, so keep its local files and let the datasets that read it run
+        if [ "$ds" = "pbp" ] && [ "$rc" != "3" ]; then PBP_FAILED=1; discard_local_pbp wnba/pbp; fi
       }
       echo "::endgroup::"
     }

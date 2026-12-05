@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import warnings
 
 from wnba_data_build import event_order, publish, v3_guard
 from wnba_data_build._logging import get_logger
@@ -11,6 +12,10 @@ from wnba_data_build.build import BuildError, build_season
 from wnba_data_build.config import REGISTRY
 
 log = get_logger()
+
+# exit status of a run whose seasons were built and published but whose release then has a season gap: the
+# data is out, so the daily script must keep the local files that match it (any other failure is exit 1)
+EXIT_PUBLISHED_GAP = 3
 
 
 ALLOW_FAILED_ENV = "WEHOOP_WNBA_ALLOW_FAILED_GAMES"
@@ -22,6 +27,12 @@ def parse_game_ids(text: str | None) -> list[int]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run one invocation; the warning filters it installs (``v3_guard.fail_on_fallback``) end with it."""
+    with warnings.catch_warnings():
+        return _run(argv)
+
+
+def _run(argv: list[str] | None) -> int:
     p = argparse.ArgumentParser(prog="wnba_data_build")
     p.add_argument("--dataset", required=True, choices=sorted(REGISTRY))
     p.add_argument("-s", "--start", type=int, required=True)
@@ -108,5 +119,5 @@ def main(argv: list[str] | None = None) -> int:
             publish.check_release_contiguous(REGISTRY[a.dataset])
         except publish.SeasonGapError as exc:
             log.error("%s", exc)
-            return 1
+            return EXIT_PUBLISHED_GAP
     return 0

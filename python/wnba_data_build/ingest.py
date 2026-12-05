@@ -111,11 +111,17 @@ def _is_rate_limited(resp) -> bool:
 
 
 def _rate_limit_wait(resp, floor: float) -> float:
-    """Seconds to wait for a rate-limited 403: until ``X-RateLimit-Reset`` (capped), never below ``floor``."""
-    reset = str((resp.headers or {}).get("X-RateLimit-Reset", ""))
+    """Seconds to wait for a rate-limited 403: a numeric ``Retry-After`` (GitHub's secondary limit) or until
+    ``X-RateLimit-Reset``, whichever is longer, capped, never below ``floor``."""
+    headers = resp.headers or {}
+    waits = [floor]
+    after = str(headers.get("Retry-After", ""))
+    if after.isdigit():
+        waits.append(float(after))
+    reset = str(headers.get("X-RateLimit-Reset", ""))
     if reset.isdigit():
-        return min(_MAX_RETRY_WAIT, max(floor, float(reset) - time.time()))
-    return floor
+        waits.append(float(reset) - time.time())
+    return min(_MAX_RETRY_WAIT, max(waits))
 
 
 def _http_get_bytes(url: str) -> bytes | None:

@@ -15,7 +15,7 @@ import polars as pl
 import pytest
 from sportsdataverse.basketball import espn_v3_placement as vp
 from sportsdataverse.errors import V3PlacementWarning
-from wnba_data_build import cli, event_order, ingest, reshapers, v3_guard
+from wnba_data_build import build, cli, event_order, ingest, reshapers, v3_guard
 from wnba_data_build.build import BuildError, build_season
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "event_order"
@@ -515,6 +515,20 @@ def test_http_caps_the_rate_limit_reset_wait(monkeypatch):
     assert sleeps == [ingest._MAX_RETRY_WAIT]
 
 
+def test_http_honours_retry_after_on_a_rate_limited_403(monkeypatch):
+    # GitHub's secondary limit: a 403 with Retry-After and no X-RateLimit-Reset
+    calls, sleeps = _requests(
+        monkeypatch,
+        [
+            _Resp(403, headers={"X-RateLimit-Remaining": "0", "Retry-After": "60"}),
+            _Resp(403, headers={"X-RateLimit-Remaining": "0", "Retry-After": "86400"}),
+            _Resp(200, b"ok"),
+        ],
+    )
+    assert ingest._http_get_bytes("https://api.github.com/x") == b"ok"
+    assert sleeps == [60.0, ingest._MAX_RETRY_WAIT]  # the delay GitHub asks for, capped
+
+
 def test_http_a_403_that_is_not_the_rate_limit_raises_at_once(monkeypatch):
     calls, sleeps = _requests(
         monkeypatch,
@@ -523,3 +537,52 @@ def test_http_a_403_that_is_not_the_rate_limit_raises_at_once(monkeypatch):
     with pytest.raises(ingest.RawFetchError, match="HTTP 403"):
         ingest._http_get_bytes("https://api.github.com/x")
     assert len(calls) == 1 and sleeps == []
+
+
+def test_cli_restores_the_warning_filters_after_a_strict_run(monkeypatch, order_on, tmp_path):
+    # fail_on_fallback installs an error filter for the run; a second in-process call must not inherit it
+    def boom(*a, **k):
+        raise BuildError("stop")
+
+    monkeypatch.setattr(cli, "build_season", boom)
+    before = list(warnings.filters)
+    assert (
+        cli.main(
+            ["--dataset", "pbp", "-s", str(SEASON), "-e", str(SEASON), "--base", str(tmp_path)]
+        )
+        == 1
+    )
+    assert warnings.filters == before
+
+
+def _two_games(sources):
+    g = pl.read_parquet(FIXTURES / "wnba_pbp_401856909_placed.parquet")
+    other = g.with_columns(pl.col("game_id") + 1)
+    return pl.concat(
+        [
+            g.with_columns(pl.lit(sources[0]).alias("order_source")),
+            other.with_columns(pl.lit(sources[1]).alias("order_source")),
+        ]
+    )
+
+
+def test_v3_check_fails_a_rebuilt_game_that_fell_back_silently_beside_a_placed_one():
+    # sdv-py falls back without a V3PlacementWarning when under 95% of a game's rows align
+    g = _two_games(["v3_placement", "espn_array"])
+    with pytest.raises(BuildError, match="1 of 2 rebuilt-score game.*not placed"):
+        build._check_v3_placement(g, SEASON, allow_fallback=False)
+    build._check_v3_placement(g, SEASON, allow_fallback=True)
+    build._check_v3_placement(g, SEASON, allow_fallback=False, exempt=[int(g["game_id"].max())])
+
+
+def test_v3_check_skips_an_exempt_game_when_the_other_keeps_espn_scores():
+    # game B (exempt: no v3 rows yet) is rebuilt and unplaced; game A keeps its ESPN scores
+    g = _two_games(["espn_array", "espn_array"]).with_columns(
+        pl.when(pl.col("game_id") == pl.col("game_id").max())
+        .then(pl.lit("rebuilt"))
+        .otherwise(pl.lit("espn"))
+        .alias("score_source")
+    )
+    with pytest.raises(BuildError, match="no game placed"):
+        build._check_v3_placement(g, SEASON, allow_fallback=False)
+    build._check_v3_placement(g, SEASON, allow_fallback=False, exempt=[int(g["game_id"].max())])
