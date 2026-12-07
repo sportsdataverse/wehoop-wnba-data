@@ -6,7 +6,7 @@
 | **Release tag** | [`wnba_crosswalk`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/wnba_crosswalk) |
 | **File stem** | `wnba_schedule_crosswalk_{season}.{parquet,csv,rds}` |
 | **Seasons built** | 2002–2026 (25 seasons) |
-| **Last published** | 2026-12-05 (newest release asset) |
+| **Last published** | 2026-12-06 (newest release asset) |
 | **Tag created** | 2026-06-13 |
 | **Release assets** | 232 |
 
@@ -82,7 +82,7 @@
 | 2020 | 147 | 2026-12-05 19:05:06 UTC |
 | 2021 | 211 | 2026-12-05 19:06:26 UTC |
 | 2022 | 241 | 2026-12-05 19:07:42 UTC |
-| 2023 | 263 | 2026-12-05 19:08:57 UTC |
+| 2023 | 263 | 2026-12-06 17:19:29 UTC |
 | 2024 | 264 | 2026-12-05 19:10:43 UTC |
 | 2025 | 312 | 2026-12-05 19:12:47 UTC |
-| 2026 | 356 | 2026-12-05 19:14:28 UTC |
+| 2026 | 356 | 2026-12-06 17:19:29 UTC |
