@@ -120,8 +120,9 @@ jobs:
           GITHUB_PAT: ${{ secrets.SDV_GH_TOKEN }}   # R piggyback/sportsdataversedata + contents API
           GH_TOKEN: ${{ secrets.SDV_GH_TOKEN }}      # gh CLI publish (wnba_data_build)
           SDV_SKIP_CROSSWALKS: '1'   # built on the droplet (scripts/cron_crosswalks.sh)
-          # Off unless the repo variable is "1": the v3 pbp event order (python/wnba_data_build/
-          # event_order.py) and the R rollback's pbp + shots uploads (R/espn_wnba_01_pbp_creation.R).
+          # SDV_PBP_EVENT_ORDER: the v3 pbp event order (python/wnba_data_build/event_order.py) is ON unless
+          # the repo variable is "0" (an unset variable arrives empty, which is on).
+          # SDV_R_UPLOAD_PBP: off unless "1", the R rollback's pbp + shots uploads (R/espn_wnba_01_pbp_creation.R).
           SDV_PBP_EVENT_ORDER: ${{ vars.SDV_PBP_EVENT_ORDER }}
           SDV_R_UPLOAD_PBP: ${{ vars.SDV_R_UPLOAD_PBP }}
           # Opt-in escape, empty by default: ESPN game ids (comma separated) the Python build may leave out

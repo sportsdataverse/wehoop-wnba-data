@@ -32,6 +32,7 @@ def _function(text: str, name: str) -> str:
 
 FAKE_UV = """#!/usr/bin/env bash
 # fake `uv run python -m wnba_data_build --dataset <ds> ...`: log it; the pbp build writes files, then fails
+echo "$*" >> "$FAKE_UV_LOG.argv"
 ds=""
 while [ $# -gt 0 ]; do [ "$1" = "--dataset" ] && ds="$2"; shift; done
 echo "$ds" >> "$FAKE_UV_LOG"
@@ -100,6 +101,15 @@ def test_a_good_pbp_runs_every_dataset_and_keeps_its_files(tmp_path):
     ran, rc, repo = _run(tmp_path, pbp_fails=False)
     assert ran == ["pbp", "team_box", "player_box", "shots", "schedules"]
     assert rc == 0
+
+
+def test_only_the_pbp_build_passes_allow_v3_fallback(tmp_path):
+    # owner 2026-12-11 (NM-0127): the nightly places by v3 and lets a game fall back with a log line
+    _run(tmp_path, pbp_fails=False)
+    argv = (tmp_path / "uv.log.argv").read_text().splitlines()
+    by_ds = {a.split("--dataset ")[1].split()[0]: a.split() for a in argv}
+    assert "--allow-v3-fallback" in by_ds["pbp"]
+    assert all("--allow-v3-fallback" not in a for ds, a in by_ds.items() if ds != "pbp")
 
 
 def test_a_published_pbp_with_a_release_gap_keeps_its_files_and_runs_the_rest(tmp_path):

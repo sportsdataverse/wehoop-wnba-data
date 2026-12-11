@@ -84,7 +84,7 @@ def build_season(
             start is at or before now, or that has no parseable start, without
             a payload still fails the season. Never allows a missing schedule, a
             failed game or a season whose games all reshape to 0 rows.
-        allow_v3_fallback: pbp with ``SDV_PBP_EVENT_ORDER=1`` only -- accept a
+        allow_v3_fallback: pbp with the event order on (the default) only -- accept a
             v3-era season (2013+) in which no game was placed by the v3 order
             (the v3 release or the crosswalk is missing for the season). The
             per-game check (a game that builds without v3 placement fails the
@@ -366,7 +366,7 @@ def _check_v3_placement(
 
     if "order_source" not in out.columns or "score_source" not in out.columns:
         raise BuildError(
-            f"pbp {season}: SDV_PBP_EVENT_ORDER=1 but the built frame has no order_source / score_source "
+            f"pbp {season}: SDV_PBP_EVENT_ORDER is on but the built frame has no order_source / score_source "
             "(v3_placement did not run)"
         )
     games = out.group_by("game_id").agg(

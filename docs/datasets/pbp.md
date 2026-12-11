@@ -104,11 +104,11 @@
 | `is_second_chance_possession` | Boolean | The play's possession has an offensive rebound (true on every play of it, before the rebound too). Null where possession_number is null. |
 | `is_second_chance_play` | Boolean | The play is after the possession's first offensive rebound, to the end of the possession (chance_number >= 2); the rebound itself is not. Defensive plays in the window are flagged but count nothing. Null where possession_number is null. |
 | `sc_play_pts` | Int64 | Points the offense scored on this play as a counted second-chance make: 2, 3 or 1 (a free throw), else 0. |
-| `order_index` | Int64 | 0-based position of the play in its game's new order (the v3 event order for a placed game; the array order where a game fell back). Only present when built with `SDV_PBP_EVENT_ORDER=1`. |
-| `order_repair` | String | The R1 / R2 repair that moved this row in a game that fell back, or in a placed game's tick with no aligned row; else null. Only present when built with `SDV_PBP_EVENT_ORDER=1`. |
-| `order_source` | String | Per game: v3_placement for a placed game (with a +resequenced suffix where the resequencer moved rows), espn_array+R1/R2 where a repair moved a row, else espn_array. Only present when built with `SDV_PBP_EVENT_ORDER=1`. |
-| `v3_game_id` | String | The zero-padded stats.nba.com v3 game id of a placed game, else null. Only present when built with `SDV_PBP_EVENT_ORDER=1`. |
-| `v3_action_number` | Int64 | The aligned v3 actionNumber of a row in a placed game, else null. Only present when built with `SDV_PBP_EVENT_ORDER=1`. |
+| `order_index` | Int64 | 0-based position of the play in its game's new order (the v3 event order for a placed game; the array order where a game fell back). Absent when built with `SDV_PBP_EVENT_ORDER=0` (the event order is on by default). |
+| `order_repair` | String | The R1 / R2 repair that moved this row in a game that fell back, or in a placed game's tick with no aligned row; else null. Absent when built with `SDV_PBP_EVENT_ORDER=0` (the event order is on by default). |
+| `order_source` | String | Per game: v3_placement for a placed game (with a +resequenced suffix where the resequencer moved rows), espn_array+R1/R2 where a repair moved a row, else espn_array. Absent when built with `SDV_PBP_EVENT_ORDER=0` (the event order is on by default). |
+| `v3_game_id` | String | The zero-padded stats.nba.com v3 game id of a placed game, else null. Absent when built with `SDV_PBP_EVENT_ORDER=0` (the event order is on by default). |
+| `v3_action_number` | Int64 | The aligned v3 actionNumber of a row in a placed game, else null. Absent when built with `SDV_PBP_EVENT_ORDER=0` (the event order is on by default). |
 
 ## Coverage
 

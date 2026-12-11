@@ -232,7 +232,7 @@ def test_allow_v3_fallback_lets_every_game_fall_back(monkeypatch, order_on, pbp_
 
 
 def test_without_the_switch_no_game_asks_for_v3(monkeypatch, pbp_standin, tmp_path):
-    monkeypatch.delenv(event_order.ENV, raising=False)
+    monkeypatch.setenv(event_order.ENV, "0")
     rel = _Releases({1: (_v3id(1), LATEST)}, [_v3id(1)]).install(monkeypatch)
     monkeypatch.setitem(
         reshapers.RESHAPERS, "pbp", lambda final, **kw: pl.DataFrame({"game_id": [1]})
@@ -589,7 +589,7 @@ def test_v3_check_skips_an_exempt_game_when_the_other_keeps_espn_scores():
 
 
 def test_a_game_that_reshapes_to_no_rows_is_named_in_the_log(monkeypatch, tmp_path):
-    monkeypatch.delenv(event_order.ENV, raising=False)
+    monkeypatch.setenv(event_order.ENV, "0")
     warned = []
     monkeypatch.setattr(build.log, "warning", lambda msg, *a: warned.append(msg % a))
 
@@ -610,7 +610,7 @@ def test_a_game_that_reshapes_to_no_rows_is_named_in_the_log(monkeypatch, tmp_pa
 
 
 def test_the_empty_game_warning_caps_the_listed_ids(monkeypatch, tmp_path):
-    monkeypatch.delenv(event_order.ENV, raising=False)
+    monkeypatch.setenv(event_order.ENV, "0")
     warned = []
     monkeypatch.setattr(build.log, "warning", lambda msg, *a: warned.append(msg % a))
 

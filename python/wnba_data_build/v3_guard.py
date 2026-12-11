@@ -1,4 +1,4 @@
-"""Fail-loud guard for the v3 event order (``SDV_PBP_EVENT_ORDER=1``).
+"""Fail-loud guard for the v3 event order (``SDV_PBP_EVENT_ORDER``, on by default).
 
 sdv-py's ``helper_wnba_play_by_play(..., v3_placement=True)`` builds a game without v3 placement when the
 game has no schedule-crosswalk match or no rows in the ``wnba_stats_pbp`` release, and says so only with a
