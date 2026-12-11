@@ -638,3 +638,28 @@ def test_v3_check_accepts_a_season_whose_games_all_keep_espn_scores():
     # design), so a season with no rebuilt game has nothing to place and is not a missing-release signal
     g = _two_games(["espn_array", "espn_array"]).with_columns(pl.lit("espn").alias("score_source"))
     build._check_v3_placement(g, SEASON, allow_fallback=False)
+
+
+@pytest.mark.parametrize(
+    ("xw_has", "v3_has", "reason"),
+    [
+        (False, False, "no %s in the crosswalk" % v3_guard.V3_ID),
+        (True, False, "no rows in the v3 release"),
+        (True, True, "under 95% of its rows aligned with the v3 rows"),
+    ],
+)
+def test_each_fallback_game_is_logged_with_its_season_and_reason(
+    monkeypatch, xw_has, v3_has, reason
+):
+    # owner 2026-12-11: with --allow-v3-fallback, every game that keeps the R1/R2 order is logged by id
+    g = _two_games(["v3_placement", "espn_array"])
+    placed, fell = int(g["game_id"].min()), int(g["game_id"].max())
+    day = dt.date(2026, 12, 1)
+    xw = {placed: (_v3id(1), day)} | ({fell: (_v3id(2), day)} if xw_has else {})
+    _Releases(xw, [_v3id(1)] + ([_v3id(2)] if v3_has else [])).install(monkeypatch)
+    warned = []
+    monkeypatch.setattr(build.log, "warning", lambda msg, *a: warned.append(msg % a))
+    build._check_v3_placement(g, SEASON, allow_fallback=True)
+    assert [m for m in warned if "v3 fallback" in m] == [
+        f"pbp {SEASON}: v3 fallback game_id={fell} season={SEASON} reason={reason}"
+    ], warned

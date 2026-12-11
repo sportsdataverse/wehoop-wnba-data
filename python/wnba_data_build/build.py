@@ -399,6 +399,15 @@ def _check_v3_placement(
             season,
             len(unplaced),
         )
+        try:
+            reasons = v3_guard.fallback_reasons(season, unplaced)
+        except Exception as e:  # the audit line must not fail a build the flag accepts
+            reasons = dict.fromkeys(unplaced, f"reason unreadable ({type(e).__name__}: {e})")
+        for g in unplaced:
+            # one line per game (owner 2026-12-11): game_id, season, reason
+            log.warning(
+                "pbp %s: v3 fallback game_id=%s season=%s reason=%s", season, g, season, reasons[g]
+            )
         return
     if not n_placed:
         raise BuildError(

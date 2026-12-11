@@ -159,6 +159,30 @@ def exempt_games(
     )
 
 
+def fallback_reasons(season: int, game_ids: Iterable[int]) -> dict[int, str]:
+    """Why each named game built without v3 placement, read from the season's crosswalk and v3 release.
+
+    The same two reads sdv-py placed the season from (its release caches), so no new fetch for a built season.
+    """
+    xw, v3 = (cache(LEAGUE, season) for cache in _caches())
+    mapped: set[int] = set()
+    if xw.height and {V3_ID, "espn_game_id"} <= set(xw.columns):
+        ids = xw.filter(pl.col(V3_ID).is_not_null())["espn_game_id"].cast(pl.Int64, strict=False)
+        mapped = set(ids.drop_nulls().to_list())
+    with_rows = _espn_ids_with_v3_rows(xw, v3)
+    out = {}
+    for g in map(int, game_ids):
+        if not xw.height:
+            out[g] = "no schedule crosswalk for the season"
+        elif g not in mapped:
+            out[g] = f"no {V3_ID} in the crosswalk"
+        elif g not in with_rows:
+            out[g] = "no rows in the v3 release"
+        else:
+            out[g] = "under 95% of its rows aligned with the v3 rows"
+    return out
+
+
 def allow_fallback_for(season: int, game_ids: Iterable[int]) -> None:
     """Let the named games' ``V3PlacementWarning`` warn instead of raise (ahead of the error filter)."""
     from sportsdataverse.errors import V3PlacementWarning
