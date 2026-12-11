@@ -82,7 +82,9 @@ R_OUT="${WORK}/r"
 mkdir -p "${PY_OUT}" "${R_OUT}"
 
 echo "=== python build: ${DATASET} ${SEASON} ==="
-( cd "${REPO_DIR}/python" && uv run python -m wnba_data_build \
+# SDV_PBP_EVENT_ORDER=0: the R oracle is ESPN's array order, and the Python event order is on by
+# default, so the Python side builds in array order too (the workflow pins it as well).
+( cd "${REPO_DIR}/python" && SDV_PBP_EVENT_ORDER=0 uv run python -m wnba_data_build \
     --dataset "${DATASET}" --base "${PY_OUT}" -s "${SEASON}" -e "${SEASON}" ) || {
   echo "::error ::python build failed for ${DATASET} ${SEASON}" >&2; exit 1; }
 
