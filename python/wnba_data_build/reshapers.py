@@ -768,21 +768,39 @@ def pbp_with_second_chance(out: pl.DataFrame) -> pl.DataFrame:
         return out
     ordered = _in_play_order(out)
     if ordered is out:
-        flagged = second_chance_plays(out, league=SC_LEAGUE)
+        flagged = second_chance_plays(_hide_order_index(out), league=SC_LEAGUE)
     else:
         # count in order_index order, then give every row back its own game_play_number
         flagged = second_chance_plays(
-            ordered.with_columns(out["game_play_number"].alias(_SC_ARRAY_NUMBER)), league=SC_LEAGUE
+            _hide_order_index(
+                ordered.with_columns(out["game_play_number"].alias(_SC_ARRAY_NUMBER))
+            ),
+            league=SC_LEAGUE,
         )
         flagged = flagged.with_columns(pl.col(_SC_ARRAY_NUMBER).alias("game_play_number")).drop(
             _SC_ARRAY_NUMBER
         )
+    if _SC_HIDDEN_ORDER in flagged.columns:
+        flagged = flagged.rename({_SC_HIDDEN_ORDER: "order_index"})
     # one dtype per id within the file: the offense id follows the frame's team_id (lossless)
     return flagged.with_columns(pl.col("offense_team_id").cast(out.schema["team_id"]))
 
 
 #: The temporary column that carries ESPN's ``game_play_number`` through the second-chance count.
 _SC_ARRAY_NUMBER = "__wnba_array_play_number"
+#: Where ``order_index`` waits while sdv-py counts (see :func:`_hide_order_index`).
+_SC_HIDDEN_ORDER = "__wnba_hidden_order_index"
+
+
+def _hide_order_index(pbp: pl.DataFrame) -> pl.DataFrame:
+    """``pbp`` with ``order_index`` renamed out of sdv-py's sight, in place.
+
+    sdv-py's second-chance functions follow a complete, distinct ``order_index`` on their own
+    (sportsdataverse-py #1553) without looking at ``order_source``. :func:`_in_play_order` has already
+    numbered every usable game, so hiding the index keeps its rule the only one: a game with a null
+    ``order_source`` keeps ESPN's numbering. ``pbp_with_second_chance`` renames it back.
+    """
+    return pbp.rename({"order_index": _SC_HIDDEN_ORDER}) if "order_index" in pbp.columns else pbp
 
 
 def _in_play_order(pbp: pl.DataFrame) -> pl.DataFrame:
@@ -833,7 +851,11 @@ def team_box_with_second_chance(out: pl.DataFrame, pbp: pl.DataFrame | None) -> 
     """
     if out.width <= 1 or not set(_SC_BOX_KEYS) <= set(out.columns):
         return out
-    src = _in_play_order(pbp) if pbp is not None else pl.DataFrame(schema=_SC_INPUT_SCHEMA)
+    src = (
+        _hide_order_index(_in_play_order(pbp))
+        if pbp is not None
+        else pl.DataFrame(schema=_SC_INPUT_SCHEMA)
+    )
     sc = team_second_chance_box(src, league=SC_LEAGUE).drop("opp_team_id")
     return _join_second_chance(out, sc, _SC_BOX_KEYS)
 
@@ -853,7 +875,11 @@ def player_box_with_second_chance(out: pl.DataFrame, pbp: pl.DataFrame | None) -
             "the built pbp has no athlete_id_1 / athlete_id_2: player second-chance columns ship null"
         )
         pbp = None
-    src = _in_play_order(pbp) if pbp is not None else pl.DataFrame(schema=_SC_INPUT_SCHEMA)
+    src = (
+        _hide_order_index(_in_play_order(pbp))
+        if pbp is not None
+        else pl.DataFrame(schema=_SC_INPUT_SCHEMA)
+    )
     sc = player_second_chance_box(src, out, league=SC_LEAGUE)
     return _join_second_chance(out, sc, _SC_PLAYER_KEYS)
 
