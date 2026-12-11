@@ -11,7 +11,7 @@ dependencies = [
     # null instead of failing, which is the exact silent-defect this producer
     # must not ship.
     "curl_cffi>=0.7",
-    "polars>=1.0",
+    "polars>=2.0,<3",
     "pyarrow>=15.0",
     "requests>=2.28",
     "tqdm>=4.66",
@@ -49,7 +49,7 @@ wnba_data_build = ["column_descriptions.yaml"]
 # touching code this build imports append columns after the order step (#1524, #1528) or drop player injuries
 # (#1508); no row moves.
 [tool.uv.sources]
-sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "a086acc5a925c8134c5c994c5d90d84e229b3bd8" }
+sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "6ea18e6e1bf2c8356656e2198d5fb67c4cd549ec" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
