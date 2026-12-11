@@ -32,7 +32,7 @@ def order_on(monkeypatch):
 
 @pytest.fixture
 def order_off(monkeypatch):
-    monkeypatch.delenv(event_order.ENV, raising=False)
+    monkeypatch.setenv(event_order.ENV, "0")
 
 
 def _fixture(game_id: int) -> pl.DataFrame:
@@ -43,10 +43,25 @@ def _fixture(game_id: int) -> pl.DataFrame:
 
 
 @pytest.mark.parametrize(
-    ("value", "on"), [("1", True), (" 1 ", True), ("0", False), ("true", False), ("", False)]
+    ("value", "on"),
+    [
+        (None, True),  # unset: on by default
+        ("", True),  # an unset repo variable reaches the workflow as the empty string
+        ("1", True),
+        (" 1 ", True),
+        ("true", True),
+        ("0", False),
+        (" 0 ", False),
+        ("false", False),
+        ("OFF", False),
+        ("No", False),
+    ],
 )
-def test_switch_is_on_only_for_1(monkeypatch, value, on):
-    monkeypatch.setenv(event_order.ENV, value)
+def test_switch_is_on_unless_explicitly_off(monkeypatch, value, on):
+    if value is None:
+        monkeypatch.delenv(event_order.ENV, raising=False)
+    else:
+        monkeypatch.setenv(event_order.ENV, value)
     assert event_order.enabled() is on
 
 
@@ -54,7 +69,9 @@ def test_placement_columns_are_the_documented_five():
     assert tuple(PLACEMENT_COLUMNS) == ORDER_COLS
 
 
-@pytest.mark.parametrize(("flag", "kwargs"), [("1", {"v3_placement": True}), (None, {})])
+@pytest.mark.parametrize(
+    ("flag", "kwargs"), [("1", {"v3_placement": True}), (None, {"v3_placement": True}), ("0", {})]
+)
 def test_pbp_reshaper_passes_v3_placement_only_with_the_switch(monkeypatch, flag, kwargs):
     if flag is None:
         monkeypatch.delenv(event_order.ENV, raising=False)
@@ -469,7 +486,7 @@ def test_a_box_built_with_the_switch_on_refuses_a_pbp_without_order_columns(orde
     # a stale pbp (built with the switch off) would silently give array-order second-chance counts
     g = _fixture(401856909).drop(*ORDER_COLS)
     box = g.select("game_id", "team_id").unique().drop_nulls()
-    with pytest.raises(ValueError, match="SDV_PBP_EVENT_ORDER=1 but the pbp has no order_index"):
+    with pytest.raises(ValueError, match="EVENT_ORDER is on but the pbp has no order_index"):
         reshapers.team_box_with_second_chance(box, g)
     with pytest.raises(ValueError, match="no order_index"):
         reshapers.pbp_with_second_chance(g)

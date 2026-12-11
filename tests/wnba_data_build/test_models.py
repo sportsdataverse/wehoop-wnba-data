@@ -84,7 +84,7 @@ def test_flag_only_pbp_columns_are_documented_but_not_required():
     table = docs.column_table("pbp")
     for c in cols:
         row = next(line for line in table.splitlines() if line.startswith(f"| `{c}` |"))
-        assert "SDV_PBP_EVENT_ORDER=1" in row
+        assert "SDV_PBP_EVENT_ORDER=0" in row
     g = pl.DataFrame({"order_index": ["x"]})
     assert any("flag-only 'order_index'" in p for p in check_frame("pbp", g))
 

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from wnba_data_build import event_order
 from wnba_data_build.models import check_frame
 from wnba_data_build.reshapers import (
     _SC_INPUT_SCHEMA,
@@ -68,6 +69,13 @@ def _sc_problems(dataset: str, frame: pl.DataFrame) -> list[str]:
     what these tests are about)."""
     cols = second_chance_columns()[dataset]
     return [p for p in check_frame(dataset, frame) if any(repr(c) in p for c in cols)]
+
+
+@pytest.fixture(autouse=True)
+def _array_order(monkeypatch):
+    """The fixture is a released array-order game with no order columns, so count it with the event
+    order off (it is on by default; test_event_order.py covers the placed order)."""
+    monkeypatch.setenv(event_order.ENV, "0")
 
 
 def _fixture(ds: str) -> pl.DataFrame:

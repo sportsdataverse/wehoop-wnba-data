@@ -52,18 +52,22 @@ def _assert_no_invented_line(py: pl.DataFrame) -> None:
 
 # sportsdataverse-py #1412: the second-chance play flags the pbp build appends (test_second_chance.py
 # checks their values against a hand count).
-# sportsdataverse-py #1491: with SDV_PBP_EVENT_ORDER=1 the build places the rows by the v3 event order
-# and appends these five (test_event_order.py checks the order); without it the build carries none.
+# sportsdataverse-py #1491: with the event order on (the default) the build places the rows by the v3
+# event order and appends these five (test_event_order.py checks the order); with SDV_PBP_EVENT_ORDER=0
+# the build carries none.
 ORDER_COLS = ("order_index", "order_repair", "order_source", "v3_game_id", "v3_action_number")
 ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"], *ENRICH_COLS)
-# With SDV_PBP_EVENT_ORDER=1 these keep their array-order sequence by row position inside a placed tick
+# With the event order on these keep their array-order sequence by row position inside a placed tick
 # (sportsdataverse-py espn_order_repairs: ESPN derives them from neighbouring rows), so keyed by
 # game_play_number they differ from the array-order oracle by design; left out of the value comparison.
 POSITIONAL = re.compile(r"^(end_\w+_seconds_remaining|(lag|lead)_(qtr|period|half|game_half))$")
 
 
 @pytest.mark.parametrize("season", [2025, 2026])
-def test_pbp_parity(season, tmp_path):
+def test_pbp_parity(season, tmp_path, monkeypatch):
+    # The released oracle is ESPN's array order: compare with the event order off (it is on by default).
+    # Set "1" to run the placed build (it reads the stats v3 release over the network).
+    monkeypatch.setenv(event_order.ENV, "0")
     # Production path: build_season owns the R arrange(desc(game_date)) sort.
     py = build_season("pbp", season, base=tmp_path, raw_root=FX / "raw")
     # Additive name columns (2026-07): joined per game from boxscore.players.
@@ -82,7 +86,7 @@ def test_pbp_parity(season, tmp_path):
     ]
     if event_order.enabled():
         sample = [c for c in sample if not POSITIONAL.match(c)]
-    # the placement columns exist only with the switch on: an unset switch must leak none of them
+    # the placement columns exist only with the switch on: a switched-off build must leak none of them
     if event_order.enabled():
         assert set(ORDER_COLS) <= set(py.columns)
     else:

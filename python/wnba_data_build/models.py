@@ -727,8 +727,9 @@ def polars_schema(dataset: str) -> pl.Schema:
     return pl.Schema(fields)
 
 
-#: Columns a dataset carries only when it is built with ``SDV_PBP_EVENT_ORDER=1`` (sportsdataverse-py
-#: ``v3_placement=True``). They are NOT in the models above: a flag-off build carries none of them, and
+#: Columns a dataset carries only when it is built with the event order on (the default; sportsdataverse-py
+#: ``v3_placement=True``). They are NOT in the models above: a ``SDV_PBP_EVENT_ORDER=0`` build carries none
+#: of them, and
 #: ``check_frame`` requires every declared column. ``check_frame`` still checks their dtypes when present and
 #: ``docs.column_table`` lists them, marked flag-only.
 FLAG_ONLY_COLUMNS: dict[str, pl.Schema] = {

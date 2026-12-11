@@ -10,6 +10,7 @@ is nothing offline to build them from. Their output contract is covered by
 from pathlib import Path
 
 import pytest
+from wnba_data_build import event_order
 from wnba_data_build.build import build_season
 from wnba_data_build.config import REGISTRY
 
@@ -33,7 +34,10 @@ _SEASON = {
 
 
 @pytest.mark.parametrize("dataset", sorted(REGISTRY))
-def test_each_dataset_builds(dataset, tmp_path):
+def test_each_dataset_builds(dataset, tmp_path, monkeypatch):
+    # Offline: the event order is on by default and its v3 placement reads two releases over the
+    # network, so the fixture build runs in ESPN's array order (test_event_order.py covers the order).
+    monkeypatch.setenv(event_order.ENV, "0")
     if dataset.endswith("_crosswalk"):
         pytest.skip("live-source dataset; see test_crosswalk_io.py for its contract")
     season = _SEASON[dataset]

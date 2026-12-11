@@ -70,7 +70,7 @@ def _run(argv: list[str] | None) -> int:
     p.add_argument(
         "--allow-v3-fallback",
         action="store_true",
-        help="pbp with SDV_PBP_EVENT_ORDER=1: accept games built without v3 placement -- any game, and "
+        help="pbp with the event order on (the default; SDV_PBP_EVENT_ORDER=0 turns it off): accept games built without v3 placement -- any game, and "
         "a 2013+ season in which no game was placed (its wnba_stats_pbp release or crosswalk is missing)",
     )
     p.add_argument(

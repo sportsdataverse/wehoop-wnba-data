@@ -38,10 +38,10 @@ def team_box_reshaper(final: dict, *, season: int, game_id: int) -> pl.DataFrame
 def pbp_reshaper(final: dict, *, season: int, game_id: int) -> pl.DataFrame:
     """One game's pbp plus the release's added columns (sdv-py ``enrich_release_pbp``: names, roles, flags).
 
-    With ``SDV_PBP_EVENT_ORDER=1`` (:mod:`wnba_data_build.event_order`) the rows come in the v3-placed
+    With the event order on (the default, :mod:`wnba_data_build.event_order`) the rows come in the v3-placed
     order (``v3_placement=True``; sdv-py reads the v3 release and the schedule crosswalk itself, and a
     failed fetch raises ``AssetFetchError``) with the five order columns, and the name join keeps that
-    order. Unset, the build is exactly the pre-switch one.
+    order. With ``SDV_PBP_EVENT_ORDER=0`` the build is exactly the pre-switch one.
     """
     ordered = event_order.enabled()
     pbp = (
@@ -815,13 +815,13 @@ def _in_play_order(pbp: pl.DataFrame) -> pl.DataFrame:
     order) and a distinct, non-null ``order_index`` has ``game_play_number`` replaced by ``order_index + 1``.
     Any other game (a partial or duplicated index, a null ``order_source``) keeps ESPN's numbering. A frame
     without ``order_index`` / ``order_source`` is returned itself (the same object) with the switch off; with
-    ``SDV_PBP_EVENT_ORDER=1`` a non-empty one raises ``ValueError``, so a box built with the switch on never
+    the switch on (the default) a non-empty one raises ``ValueError``, so a box built with the switch on never
     silently counts a stale array-order pbp. A frame with no usable game is returned itself.
     """
     if "order_index" not in pbp.columns or "order_source" not in pbp.columns:
         if pbp.height and event_order.enabled():
             raise ValueError(
-                "SDV_PBP_EVENT_ORDER=1 but the pbp has no order_index / order_source (a pbp built with the "
+                "SDV_PBP_EVENT_ORDER is on but the pbp has no order_index / order_source (a pbp built with the "
                 "switch off): rebuild the pbp with the switch on before counting second chances from it"
             )
         return pbp
