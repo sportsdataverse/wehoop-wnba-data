@@ -20,6 +20,9 @@ set -uo pipefail
 # production default; `-l R` is the rollback path that used to live in a
 # separate daily_wnba_R_processor.sh. One script, so the two paths cannot drift
 # in season handling, logging or the load-bearing commit format.
+# The R path does not compute the second-chance columns (pbp possession_number ..
+# sc_play_pts, team_box sc_* / opp_sc_*, player_box sc_*; added in Python for
+# ACC-2026-0080), so a `-l R` run ships those datasets without them.
 while getopts s:e:l: flag; do
   case "${flag}" in
     s) START_YEAR=${OPTARG};;
