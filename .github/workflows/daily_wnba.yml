@@ -13,11 +13,15 @@ concurrency:
   cancel-in-progress: false
 
 on:
+  # The WNBA plays May (preseason) through October (Finals), the same window as
+  # the raw scrape's crontab line (30 6 * 5-10 *). The raw push's
+  # repository_dispatch below is the primary trigger; this cron is the backstop,
+  # and 14:00 UTC lands after the 06:30 raw run whether the droplet keeps UTC or
+  # Eastern time. The previous windows (late Oct - mid Jul) followed the NBA
+  # calendar: the backstop ran all WNBA offseason and stopped on July 12, missing
+  # the second half of the season and the playoffs.
   schedule:
-    - cron: '0 7 18-31 10 *'   # late October (preseason tail)
-    - cron: '0 7 * 11-12 *'    # November - December
-    - cron: '0 7 * 1-6 *'      # January - June (regular season)
-    - cron: '0 7 1-12 7 *'     # early July (regular season tail)
+    - cron: '0 14 * 5-10 *'    # May - October (preseason through the Finals)
   repository_dispatch:
     types: [daily_wnba_data]
   workflow_dispatch:

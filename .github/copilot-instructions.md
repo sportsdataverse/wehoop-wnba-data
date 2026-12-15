@@ -109,10 +109,11 @@ R crosswalks and commits the cumulative output. Triggers:
 
 - `repository_dispatch: [daily_wnba_data]` — fired by
   `wehoop-wnba-raw`'s `wehoop_wnba_data_trigger.yml` when it pushes a
-  scrape commit. The 2-hour offset behind raw's `0 5 UTC` cron lets the
-  scrape land before we read it.
-- `schedule:` cron `0 7 UTC` daily, gated to in-season month/day
-  windows (late October, November–December, January–June, early July).
+  scrape commit (the raw crontab run, `30 6 * 5-10 *`), so the build
+  always reads a scrape that has landed.
+- `schedule:` cron `0 14 UTC` daily, May through October (the WNBA
+  season, preseason through the Finals; the raw crontab's window), as a
+  backstop that runs after the raw scrape.
 - `workflow_dispatch:` accepts optional `start_year`/`end_year` inputs.
 
 Draft is annual: `.github/workflows/annual_wnba_draft.yml` fires off the raw
