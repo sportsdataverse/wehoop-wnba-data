@@ -168,6 +168,7 @@ for i in $(seq "${START_YEAR}" "${END_YEAR}"); do
     SEASON_RC=0
     PBP_FAILED=0
     DS_FAILED=""
+    BUILD_MARK=$(mktemp)
 
     # ::group:: markers collapse each dataset in the Actions UI; in the tee'd
     # season logfile they read as plain section headers.
@@ -212,13 +213,21 @@ for i in $(seq "${START_YEAR}" "${END_YEAR}"); do
         echo "::notice ::wnba_data_build $ds starts in ${DERIVED_FIRST_SEASON[$ds]}; season $i skipped"
         return
       fi
+      # A builder that finds no rows (a raw file it could not fetch) exits 0 and leaves the last file in
+      # place, so the daily run also wants a parquet newer than the season's start. A backfill reads the
+      # committed tree on purpose.
+      local fresh f
       for dep in ${DERIVED_DEPENDS_ON[$ds]:-}; do
-        case " ${DS_FAILED:-} " in
-          *" $dep "*)
-            echo "::notice ::wnba_data_build $ds for season $i skipped: $dep was not rebuilt this run and $ds reads its tree output"
-            return
-            ;;
-        esac
+        fresh=0
+        if [ "$LANG_MODE" = "derived" ]; then fresh=1; fi
+        for f in wnba/"$dep"/parquet/*_"$i".parquet; do
+          if [ "$f" -nt "$BUILD_MARK" ]; then fresh=1; fi
+        done
+        case " ${DS_FAILED:-} " in *" $dep "*) fresh=0;; esac
+        if [ "$fresh" = "0" ]; then
+          echo "::notice ::wnba_data_build $ds for season $i skipped: $dep was not rebuilt this run and $ds reads its tree output"
+          return
+        fi
       done
       echo "::group::wnba_data_build $ds $i"
       # --allow-gaps in a backfill only, which publishes season by season. The daily run checks
@@ -273,6 +282,7 @@ for i in $(seq "${START_YEAR}" "${END_YEAR}"); do
       for ds in $PY_DERIVED; do run_py_derived "$ds"; done
     fi
 
+    rm -f "$BUILD_MARK"
     echo "RSCRIPT_RC=$SEASON_RC" > "/tmp/_rc_${i}"
     # Grep-able terminal line for the season logfile (scrape-log convention).
     echo "season $i EXIT=$SEASON_RC"
