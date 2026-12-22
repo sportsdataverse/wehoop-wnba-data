@@ -85,6 +85,17 @@ AUTOMATION = (
     "additionally refresh weekly via `weekly_wnba.yml`."
 )
 
+#: dataset -> what a reader has to know before using it, shown at the top of its page.
+NOTES: dict[str, str] = {
+    "rosters": (
+        "ESPN's roster endpoint only answers with today's roster. A season captured while it was "
+        "current holds that roster. An earlier season is built from its game rosters: one row per "
+        "team and player listed for at least one game, so a traded player has a row per team, and "
+        "the All-Star sides are left out. There `age`, `experience_years` and the `status_*` columns "
+        "are null, because ESPN only knows today's values."
+    ),
+}
+
 #: dataset -> (R loader, Python loader) that reads its release. R names are
 #: wehoop's exported `load_wnba_*()`; Python names are sportsdataverse-py's
 #: generated loaders (`tools/codegen/endpoints/releases.yaml`, matched on tag
@@ -327,8 +338,10 @@ def dataset_page(dataset: str, *, live: bool) -> str:
     manifest = _manifest(dataset)
     seasons = _seasons_built(manifest)
 
-    return f"""# `{dataset}`
+    note = f"\n{NOTES[dataset]}\n" if dataset in NOTES else ""
 
+    return f"""# `{dataset}`
+{note}
 | | |
 |---|---|
 | **Builder** | [`{BUILDER[dataset]}`]({"../../" + BUILDER[dataset]}) |

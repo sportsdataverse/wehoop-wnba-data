@@ -7,6 +7,7 @@ is nothing offline to build them from. Their output contract is covered by
 ``test_crosswalk_io.py``.
 """
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -45,6 +46,10 @@ def test_each_dataset_builds(dataset, tmp_path, monkeypatch):
         build_season("pbp", season, base=tmp_path, raw_root=FX / "raw")
     if dataset == "player_core":  # player_core reads the built player_box parquet
         build_season("player_box", season, base=tmp_path, raw_root=FX / "raw")
+    if (
+        dataset == "rosters"
+    ):  # the 2025 captures hold 2026 rosters, so 2025 comes from its game rosters
+        shutil.copytree(FX / "season_rosters", tmp_path, dirs_exist_ok=True)
     df = build_season(dataset, season, base=tmp_path, raw_root=FX / "raw", dry_run=True)
     assert df.height > 0
     spec = REGISTRY[dataset]

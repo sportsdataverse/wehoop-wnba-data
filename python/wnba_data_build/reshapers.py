@@ -351,9 +351,137 @@ def _season_concat(frames: list[pl.DataFrame]) -> pl.DataFrame:
     return pl.concat(frames, how="diagonal_relaxed").unique(maintain_order=True, keep="first")
 
 
+def _captured_after(payload: dict | None, season: int) -> bool:
+    """Whether a team-roster payload describes a later season than the one it is filed under.
+
+    ESPN's roster endpoint takes no season: it answers with today's roster, and only the payload's own
+    ``season.year`` says which one that is. The 2024 and 2025 captures were taken in May 2026.
+    """
+    year = ((payload or {}).get("season") or {}).get("year")
+    return year is not None and int(year) > season
+
+
+def _read_rosters(season: int, raw_root: Path) -> dict[int, dict]:
+    """team_id -> the season's captured roster payload; empty when any was captured in a later season."""
+    from wnba_data_build import ingest
+
+    subdir = f"team_rosters/json/{season}"
+    team_ids = ingest.season_dir_ids("team_rosters", season, raw_root=raw_root)
+    payloads = ingest.parallel_map(
+        lambda tid: ingest.read_final(tid, raw_root=raw_root, subdir=subdir), team_ids
+    )
+    rosters = {tid: p for tid, p in zip(team_ids, payloads, strict=True) if p}
+    if any(_captured_after(p, season) for p in rosters.values()):
+        log.info("team_rosters %s: captured in a later season, not used", season)
+        return {}
+    return rosters
+
+
+def _season_parquet(base: Path, dataset: str, stem: str, season: int) -> pl.DataFrame:
+    """A season file already built under ``base``; empty when absent."""
+    path = base / dataset / "parquet" / f"{stem}_{season}.parquet"
+    return pl.read_parquet(path) if path.exists() else pl.DataFrame()
+
+
+def _rosters_from_games(season: int, base: Path) -> pl.DataFrame:
+    """A past season's rosters: every player listed on a team's game rosters that season.
+
+    One row per team and player, so a traded player has a row for each team. Jersey, position and
+    headshot come from the player's latest game for that team, bio from ``player_core`` and the team's
+    colors and logo from ``player_box``. ``age``, ``experience_years`` and the ``status_*`` columns stay
+    null: ESPN only knows today's values. The All-Star sides are left out; each plays one game a season,
+    a WNBA team never fewer than 22.
+    """
+    from wnba_data_build.models import polars_schema
+
+    games = _season_parquet(base, "game_rosters", "game_rosters", season)
+    core = _season_parquet(base, "player_core", "player_core", season)
+    box = _season_parquet(base, "player_box", "player_box", season)
+    if games.is_empty() or core.is_empty() or box.is_empty():
+        log.warning(
+            "rosters %s: no usable team_rosters captures, and the season's game_rosters, player_core "
+            "and player_box are not all built under %s",
+            season,
+            base,
+        )
+        return pl.DataFrame()
+
+    dates = box.select(pl.col("game_id").cast(pl.Int64), "game_date").unique("game_id")
+    latest = (
+        games.filter(
+            pl.col("athlete_id").is_not_null(), pl.col("game_id").n_unique().over("team_id") > 1
+        )
+        .with_columns(pl.col("game_id", "athlete_id").cast(pl.Int64))
+        .join(dates, on="game_id", how="left")
+        .sort("game_date", "game_id", nulls_last=False, maintain_order=True)
+        .unique(["team_id", "athlete_id"], keep="last", maintain_order=True)
+    )
+    team = (
+        box.sort("game_date", maintain_order=True)
+        .unique("team_id", keep="last")
+        .select(pl.col("team_id").cast(pl.Int64), "team_color", "team_alternate_color", "team_logo")
+    )
+    positions = (
+        core.select("position_abbreviation", "position_name", "position_id")
+        .drop_nulls()
+        .unique("position_abbreviation", keep="first", maintain_order=True)
+    )
+    bio = core.select(
+        pl.col("athlete_id").cast(pl.Int64),
+        "slug",
+        "full_name",
+        "first_name",
+        "last_name",
+        pl.col("display_height").alias("height"),
+        pl.col("display_weight").alias("weight"),
+        "date_of_birth",
+        pl.col("birth_city").alias("birth_place_city"),
+        pl.col("birth_state").alias("birth_place_state"),
+        pl.col("birth_country").alias("birth_place_country"),
+    ).unique("athlete_id", keep="first")
+    out = (
+        latest.select(
+            pl.lit(season).alias("season"),
+            pl.col("team_id").cast(pl.Int64),
+            "team_abbreviation",
+            "team_display_name",
+            "athlete_id",
+            pl.col("athlete_uid").alias("uid"),
+            pl.col("athlete_guid").alias("guid"),
+            pl.col("athlete_display_name").alias("display_name"),
+            pl.col("athlete_short_name").alias("short_name"),
+            pl.col("athlete_jersey").alias("jersey"),
+            pl.col("athlete_position").alias("position_abbreviation"),
+            pl.col("athlete_headshot").alias("headshot_href"),
+        )
+        .join(team, on="team_id", how="left")
+        .join(positions, on="position_abbreviation", how="left")
+        .join(bio, on="athlete_id", how="left")
+        .with_columns(
+            pl.col("full_name").fill_null(pl.col("display_name")),
+            pl.when(pl.col("headshot_href").is_not_null())
+            .then(pl.col("display_name"))
+            .alias("headshot_alt"),
+            pl.format("https://www.espn.com/wnba/player/_/id/{}/{}", "athlete_id", "slug").alias(
+                "link_web"
+            ),
+        )
+        .sort("team_id", "display_name", "athlete_id")
+    )
+    # season and team_id are Int32 in the captured rosters' files, so the seasons still concatenate
+    schema = {**polars_schema("rosters"), "season": pl.Int32, "team_id": pl.Int32}
+    return out.select(
+        (pl.col(c) if c in out.columns else pl.lit(None)).cast(t).alias(c)
+        for c, t in schema.items()
+    )
+
+
 def rosters_builder(season: int, *, raw_root: Path, base: Path) -> pl.DataFrame:
+    """The season's rosters: the captured team pages, or the game rosters when those are not the season's."""
     from sportsdataverse.wnba import helper_wnba_rosters
 
+    if not _read_rosters(season, raw_root):
+        return _rosters_from_games(season, base)
     return _season_concat(
         _per_entity_frames("team_rosters", season, raw_root, helper_wnba_rosters, "team_id")
     )
@@ -408,20 +536,13 @@ def _byathlete_identity(raw_root: Path, season: int) -> dict:
 def player_season_stats_builder(season: int, *, raw_root: Path, base: Path) -> pl.DataFrame:
     from sportsdataverse.wnba import build_athlete_identity_lookup, helper_wnba_player_season_stats
 
-    from wnba_data_build import ingest
-
-    team_ids = ingest.season_dir_ids("team_rosters", season, raw_root=raw_root)
-
-    def _read_roster(tid: int):
-        return tid, ingest.read_final(tid, raw_root=raw_root, subdir=f"team_rosters/json/{season}")
-
-    rosters = dict(ingest.parallel_map(_read_roster, team_ids))
     # Team rosters are current-only (ESPN ignores the season), so before them the
     # season's own player_box names the athlete, with their team and jersey that
     # season; before 2002 (no player_box) the statistics/byathlete payload the raw
-    # scraper keeps names them. A roster entry still wins where both exist.
+    # scraper keeps names them. A roster entry still wins where both exist, unless the
+    # rosters were captured in a later season (then they carry that season's team).
     lookup = _player_box_identity(base, season) or _byathlete_identity(raw_root, season)
-    lookup.update(build_athlete_identity_lookup({t: r for t, r in rosters.items() if r}))
+    lookup.update(build_athlete_identity_lookup(_read_rosters(season, raw_root)))
 
     def _helper(payload: dict, *, season: int, athlete_id: int) -> pl.DataFrame:
         return helper_wnba_player_season_stats(

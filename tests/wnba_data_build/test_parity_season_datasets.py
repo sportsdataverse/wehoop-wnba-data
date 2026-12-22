@@ -11,6 +11,7 @@ frames have no compact unique key, so ALL columns act as sort keys (total
 order; duplicate rows compare as multisets).
 """
 
+import shutil
 from pathlib import Path
 
 import polars as pl
@@ -25,7 +26,6 @@ FX = Path(__file__).parent.parent / "fixtures"
 @pytest.mark.parametrize(
     ("dataset", "stem", "keys"),
     [
-        ("rosters", "rosters_2025", ["team_id", "athlete_id"]),
         # The R oracle reads ESPN's CAREER totals row (sportsdataverse/wehoop-wnba-data#29); sdv-py now
         # takes the season row, so parity with it is expected to fail until the oracle is refreshed.
         pytest.param(
@@ -43,3 +43,16 @@ def test_season_dataset_parity_2025(dataset, stem, keys, tmp_path):
     keys = keys if keys is not None else all_cols
     sample = [c for c in all_cols if c not in keys]
     assert_parquet_parity(py, oracle, keys=keys, sample_cols=sample)
+
+
+def test_rosters_parity(tmp_path):
+    """The R oracle filed ESPN's May 2026 rosters under 2025; build them under the season they describe."""
+    shutil.copytree(
+        FX / "raw/wnba/team_rosters/json/2025", tmp_path / "raw/wnba/team_rosters/json/2026"
+    )
+    py = reshapers.rosters_builder(2026, raw_root=tmp_path / "raw", base=tmp_path)
+    oracle = tmp_path / "rosters_2026.parquet"
+    r = pl.read_parquet(FX / "released" / "rosters_2025.parquet")
+    r.with_columns(pl.lit(2026, r.schema["season"]).alias("season")).write_parquet(oracle)
+    keys = ["team_id", "athlete_id"]
+    assert_parquet_parity(py, oracle, keys=keys, sample_cols=[c for c in r.columns if c not in keys])
