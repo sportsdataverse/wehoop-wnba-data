@@ -9,7 +9,8 @@ from pathlib import Path
 
 import polars as pl
 import pytest
-from wnba_data_build import reshapers
+from wnba_data_build import build, io, reshapers
+from wnba_data_build.config import REGISTRY
 
 FX = Path(__file__).parent.parent / "fixtures"
 RAW = FX / "raw"
@@ -62,8 +63,11 @@ def test_same_columns_and_values_as_the_captured_rosters():
     assert built.schema == published.schema
     both = published.select(KEYS).join(built.select(KEYS), on=KEYS)
     assert both.height == published.height
-    # team_alternate_color is null in every published roster file; player_box has it.
-    cols = [c for c in published.columns if c not in [*TODAY_ONLY, "team_alternate_color"]]
+    # ESPN's team pages leave these three out, so every published file has them null; the games have them.
+    games_only = ["team_slug", "team_short_display_name", "team_alternate_color"]
+    assert published.select(games_only).null_count().row(0) == (published.height,) * 3
+    assert built.select(games_only).null_count().row(0) == (0, 0, 0)
+    cols = [c for c in published.columns if c not in [*TODAY_ONLY, *games_only]]
     left = published.sort(KEYS).select(cols)
     right = built.join(both, on=KEYS, how="semi").sort(KEYS).select(cols)
     assert left.equals(right)
@@ -75,11 +79,79 @@ def test_captures_of_the_season_itself_are_still_used(tmp_path):
     shutil.copytree(src, tmp_path / "raw/wnba/team_rosters/json/2026")
     built = reshapers.rosters_builder(2026, raw_root=tmp_path / "raw", base=BASE)
     assert built["status_id"].null_count() == 0
-    assert set(reshapers._read_rosters(2026, tmp_path / "raw")) == {3, 5}
+    assert built["team_id"].n_unique() == 2
 
 
-def test_nothing_built_without_the_season_files(tmp_path):
-    assert reshapers.rosters_builder(2025, raw_root=RAW, base=tmp_path).is_empty()
+def test_a_franchise_with_one_game_keeps_its_players():
+    """The released fixture has one or two games a team, and no All-Star side."""
+    games = pl.read_parquet(FX / "released/game_rosters_2025.parquet")
+    per_team = games.group_by("team_id").agg(pl.col("game_id").n_unique())
+    assert (per_team["game_id"] == 1).any()
+    kept = games.filter(pl.col("team_display_name").str.contains(reshapers._ALL_STAR_SIDE) == False)
+    assert kept.height == games.height
+
+
+@pytest.mark.parametrize(
+    ("name", "side"),
+    [
+        ("EAST", True),
+        ("WEST", True),
+        ("Team Stewart", True),
+        ("TEAM USA", True),
+        ("Golden State Valkyries", False),
+        ("Seattle Storm", False),
+    ],
+)
+def test_all_star_names(name, side):
+    names = pl.DataFrame({"n": [name]})
+    assert names["n"].str.contains(reshapers._ALL_STAR_SIDE).item() is side
+
+
+def test_team_names_are_filled(built_2025):
+    teams = built_2025.select("team_id", "team_slug", "team_short_display_name").unique()
+    assert set(teams.rows()) == {
+        (3, "dallas-wings", "Wings"),
+        (5, "indiana-fever", "Fever"),
+        (129689, "golden-state-valkyries", "Valkyries"),
+    }
+
+
+def test_later_captures_without_the_season_files_fail_the_build(tmp_path):
+    """The season has rosters published; an empty build would leave the wrong ones up and exit 0."""
+    with pytest.raises(reshapers.MissingInputError, match="rosters 2025"):
+        reshapers.rosters_builder(2025, raw_root=RAW, base=tmp_path)
+    with pytest.raises(build.BuildError, match="rosters 2025"):
+        build.build_season("rosters", 2025, base=tmp_path, raw_root=RAW)
+
+
+def test_no_captures_and_no_season_files_is_an_empty_season(tmp_path):
+    """No raw rosters and nothing built: a season with no data yet, not a failure."""
+    (tmp_path / "raw/wnba").mkdir(parents=True)
+    built = reshapers.rosters_builder(2026, raw_root=tmp_path / "raw", base=tmp_path)
+    assert built.is_empty()
+
+
+def test_the_manifest_names_the_source_used(tmp_path):
+    """2025 is built from the game rosters, 2026 from its captures."""
+    base = tmp_path / "wnba"
+    shutil.copytree(BASE, base)
+    raw = tmp_path / "raw/wnba/team_rosters/json"
+    shutil.copytree(RAW / "wnba/team_rosters/json/2025", raw / "2025")
+    shutil.copytree(raw / "2025", raw / "2026")
+    for season in (2025, 2026):
+        build.build_season("rosters", season, base=base, raw_root=tmp_path / "raw")
+    manifest = pl.read_csv(io.manifest_path(REGISTRY["rosters"], base))
+    sources = dict(manifest.select("season", "source_endpoint").rows())
+    assert sources[2025].endswith("/game_rosters/json/<game_id>.json")
+    assert sources[2026].endswith("/team_rosters/json/2026/<team_id>.json")
+
+
+def test_the_daily_run_builds_game_rosters_first():
+    """A past season's rosters read them, so a rebuild in one run needs this order."""
+    script = (Path(__file__).parents[2] / "scripts/daily_wnba_data_processor.sh").read_text()
+    order = script.split('PY_DATASETS="')[1].split('"')[0].split()
+    for needed in ("game_rosters", "player_core", "player_box"):
+        assert order.index(needed) < order.index("rosters")
 
 
 def test_season_stats_keep_the_season_team():

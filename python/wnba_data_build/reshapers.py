@@ -323,13 +323,25 @@ def _officials_builder() -> object:
 
 
 def _per_entity_frames(
-    subdir: str, season: int, raw_root: Path, helper, id_kw: str
+    subdir: str,
+    season: int,
+    raw_root: Path,
+    helper,
+    id_kw: str,
+    payloads: dict[int, dict] | None = None,
 ) -> list[pl.DataFrame]:
-    """R scripts 04/05/06: loop the season's per-entity JSONs, tryCatch skips."""
+    """R scripts 04/05/06: loop the season's per-entity JSONs, tryCatch skips.
+
+    ``payloads`` (entity id -> JSON) reshapes payloads already read instead of reading them again.
+    """
     from wnba_data_build import ingest
 
     def _one(eid: int) -> pl.DataFrame | None:
-        payload = ingest.read_final(eid, raw_root=raw_root, subdir=f"{subdir}/json/{season}")
+        payload = (
+            ingest.read_final(eid, raw_root=raw_root, subdir=f"{subdir}/json/{season}")
+            if payloads is None
+            else payloads[eid]
+        )
         if payload is None:
             return None
         try:
@@ -340,7 +352,11 @@ def _per_entity_frames(
         return frame if frame.height else None
 
     # Thread-pooled reads; input-order results keep _season_concat deterministic.
-    eids = ingest.season_dir_ids(subdir, season, raw_root=raw_root)
+    eids = (
+        ingest.season_dir_ids(subdir, season, raw_root=raw_root)
+        if payloads is None
+        else list(payloads)
+    )
     return [f for f in ingest.parallel_map(_one, eids) if f is not None]
 
 
@@ -361,8 +377,17 @@ def _captured_after(payload: dict | None, season: int) -> bool:
     return year is not None and int(year) > season
 
 
+class MissingInputError(RuntimeError):
+    """A season cannot be built because a dataset it is built from is not under ``base``."""
+
+
+#: The All-Star sides as ESPN names them: "EAST" and "WEST", or "Team Stewart", "Team USA", ...
+#: Matched by name because their ids run through the franchises' range.
+_ALL_STAR_SIDE = r"(?i)^(east|west|team .+)$"
+
+
 def _read_rosters(season: int, raw_root: Path) -> dict[int, dict]:
-    """team_id -> the season's captured roster payload; empty when any was captured in a later season."""
+    """team_id -> the roster payload filed under the season, whichever season it describes."""
     from wnba_data_build import ingest
 
     subdir = f"team_rosters/json/{season}"
@@ -370,7 +395,11 @@ def _read_rosters(season: int, raw_root: Path) -> dict[int, dict]:
     payloads = ingest.parallel_map(
         lambda tid: ingest.read_final(tid, raw_root=raw_root, subdir=subdir), team_ids
     )
-    rosters = {tid: p for tid, p in zip(team_ids, payloads, strict=True) if p}
+    return {tid: p for tid, p in zip(team_ids, payloads, strict=True) if p}
+
+
+def _own_rosters(rosters: dict[int, dict], season: int) -> dict[int, dict]:
+    """The payloads as given, or none when any was captured in a later season."""
     if any(_captured_after(p, season) for p in rosters.values()):
         log.info("team_rosters %s: captured in a later season, not used", season)
         return {}
@@ -389,8 +418,7 @@ def _rosters_from_games(season: int, base: Path) -> pl.DataFrame:
     One row per team and player, so a traded player has a row for each team. Jersey, position and
     headshot come from the player's latest game for that team, bio from ``player_core`` and the team's
     colors and logo from ``player_box``. ``age``, ``experience_years`` and the ``status_*`` columns stay
-    null: ESPN only knows today's values. The All-Star sides are left out; each plays one game a season,
-    a WNBA team never fewer than 22.
+    null: ESPN only knows today's values. The All-Star sides are left out.
     """
     from wnba_data_build.models import polars_schema
 
@@ -398,18 +426,16 @@ def _rosters_from_games(season: int, base: Path) -> pl.DataFrame:
     core = _season_parquet(base, "player_core", "player_core", season)
     box = _season_parquet(base, "player_box", "player_box", season)
     if games.is_empty() or core.is_empty() or box.is_empty():
-        log.warning(
-            "rosters %s: no usable team_rosters captures, and the season's game_rosters, player_core "
-            "and player_box are not all built under %s",
-            season,
-            base,
+        raise MissingInputError(
+            f"rosters {season}: no team_rosters captures of that season, and its game_rosters, "
+            f"player_core and player_box are not all built under {base}"
         )
-        return pl.DataFrame()
 
     dates = box.select(pl.col("game_id").cast(pl.Int64), "game_date").unique("game_id")
     latest = (
         games.filter(
-            pl.col("athlete_id").is_not_null(), pl.col("game_id").n_unique().over("team_id") > 1
+            pl.col("athlete_id").is_not_null(),
+            pl.col("team_display_name").str.contains(_ALL_STAR_SIDE).fill_null(False) == False,
         )
         .with_columns(pl.col("game_id", "athlete_id").cast(pl.Int64))
         .join(dates, on="game_id", how="left")
@@ -419,7 +445,13 @@ def _rosters_from_games(season: int, base: Path) -> pl.DataFrame:
     team = (
         box.sort("game_date", maintain_order=True)
         .unique("team_id", keep="last")
-        .select(pl.col("team_id").cast(pl.Int64), "team_color", "team_alternate_color", "team_logo")
+        .select(
+            pl.col("team_id").cast(pl.Int64),
+            "team_short_display_name",
+            "team_color",
+            "team_alternate_color",
+            "team_logo",
+        )
     )
     positions = (
         core.select("position_abbreviation", "position_name", "position_id")
@@ -443,6 +475,7 @@ def _rosters_from_games(season: int, base: Path) -> pl.DataFrame:
         latest.select(
             pl.lit(season).alias("season"),
             pl.col("team_id").cast(pl.Int64),
+            "team_slug",
             "team_abbreviation",
             "team_display_name",
             "athlete_id",
@@ -480,11 +513,32 @@ def rosters_builder(season: int, *, raw_root: Path, base: Path) -> pl.DataFrame:
     """The season's rosters: the captured team pages, or the game rosters when those are not the season's."""
     from sportsdataverse.wnba import helper_wnba_rosters
 
-    if not _read_rosters(season, raw_root):
+    captured = _read_rosters(season, raw_root)
+    own = _own_rosters(captured, season)
+    if own:
+        return _season_concat(
+            _per_entity_frames(
+                "team_rosters", season, raw_root, helper_wnba_rosters, "team_id", own
+            )
+        )
+    try:
         return _rosters_from_games(season, base)
-    return _season_concat(
-        _per_entity_frames("team_rosters", season, raw_root, helper_wnba_rosters, "team_id")
-    )
+    except MissingInputError as exc:
+        if captured:
+            raise  # the season has rosters to publish, and they would be another season's
+        log.warning("%s", exc)
+        return pl.DataFrame()
+
+
+def rosters_source(rosters: pl.DataFrame) -> str | None:
+    """The manifest's ``source_endpoint`` for a built rosters season; None = the registry's own.
+
+    A captured roster always carries ESPN's status of the player; one built from the games never does.
+    """
+    from wnba_data_build.config import REGISTRY
+
+    from_games = rosters.height > 0 and rosters["status_id"].null_count() == rosters.height
+    return REGISTRY["game_rosters"].manifest_endpoint if from_games else None
 
 
 def team_season_stats_builder(season: int, *, raw_root: Path, base: Path) -> pl.DataFrame:
@@ -542,7 +596,8 @@ def player_season_stats_builder(season: int, *, raw_root: Path, base: Path) -> p
     # scraper keeps names them. A roster entry still wins where both exist, unless the
     # rosters were captured in a later season (then they carry that season's team).
     lookup = _player_box_identity(base, season) or _byathlete_identity(raw_root, season)
-    lookup.update(build_athlete_identity_lookup(_read_rosters(season, raw_root)))
+    rosters = _own_rosters(_read_rosters(season, raw_root), season)
+    lookup.update(build_athlete_identity_lookup(rosters))
 
     def _helper(payload: dict, *, season: int, athlete_id: int) -> pl.DataFrame:
         return helper_wnba_player_season_stats(

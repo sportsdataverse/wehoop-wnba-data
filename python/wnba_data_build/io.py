@@ -48,7 +48,9 @@ def manifest_path(spec: DatasetSpec, base: Path) -> Path:
     return dataset_dir(spec, base) / f"{_LEAGUE}_{spec.dataset}_in_data_repo.csv"
 
 
-def _append_manifest(spec: DatasetSpec, season: int, row_count: int, base: Path) -> Path | None:
+def _append_manifest(
+    spec: DatasetSpec, season: int, row_count: int, base: Path, source_endpoint: str | None = None
+) -> Path | None:
     """Append one run's row to the dataset's manifest log (R ``fwrite(append=TRUE)``).
 
     The tree file is an append LOG -- one row per run, not per season (the real
@@ -59,6 +61,8 @@ def _append_manifest(spec: DatasetSpec, season: int, row_count: int, base: Path)
     The crosswalks are the exception (``spec.manifest_upsert``): their
     committed manifests carry exactly ONE row per season, so a daily re-run
     must replace the season's row rather than grow a duplicate.
+
+    ``source_endpoint`` overrides ``spec.manifest_endpoint`` for a season built from another source.
     """
     if spec.manifest_endpoint is None:
         return None  # R does not manifest this dataset; see DatasetSpec
@@ -69,7 +73,7 @@ def _append_manifest(spec: DatasetSpec, season: int, row_count: int, base: Path)
             "season": [int(season)],
             "row_count": [int(row_count)],
             "generated_at_utc": [_utc_now_str()],
-            "source_endpoint": [spec.manifest_endpoint.format(season=season)],
+            "source_endpoint": [(source_endpoint or spec.manifest_endpoint).format(season=season)],
         }
     )
     if f.exists():
@@ -81,7 +85,12 @@ def _append_manifest(spec: DatasetSpec, season: int, row_count: int, base: Path)
 
 
 def write_dataset(
-    df: pl.DataFrame, spec: DatasetSpec, season: int, *, base: str | Path = "wnba"
+    df: pl.DataFrame,
+    spec: DatasetSpec,
+    season: int,
+    *,
+    base: str | Path = "wnba",
+    source_endpoint: str | None = None,
 ) -> list[Path]:
     """Write parquet + csv + manifest for one dataset/season; return parquet+csv paths."""
     base = Path(base)
@@ -124,7 +133,7 @@ def write_dataset(
             "sportsdataverse_timestamp": stamped,
         },
     )
-    manifest = _append_manifest(spec, season, df.height, base)
+    manifest = _append_manifest(spec, season, df.height, base, source_endpoint)
     log.info(
         "wrote %s (%s) + %s (%s) + %s (%s), %d rows x %d cols; manifest %s",
         pq,

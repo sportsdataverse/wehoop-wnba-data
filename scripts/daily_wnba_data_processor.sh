@@ -60,8 +60,9 @@ export SDV_PY_NBA_STATS_RETRIES="${SDV_PY_NBA_STATS_RETRIES:-3}"
 export SDV_PY_NBA_STATS_BACKOFF="${SDV_PY_NBA_STATS_BACKOFF:-5}"
 
 # Dependency order: pbp/team_box/player_box first (schedules reads their
-# game-id sets; shots read the pbp parquet), then the rest.
-PY_DATASETS="pbp team_box player_box player_core schedules shots rosters player_season_stats team_season_stats standings game_rosters officials"
+# game-id sets; shots read the pbp parquet), then the rest. rosters come after
+# game_rosters: a past season's are built from them.
+PY_DATASETS="pbp team_box player_box player_core schedules shots player_season_stats team_season_stats standings game_rosters rosters officials"
 # Crosswalks (stages 11-13). Python is production; `-l R` still runs the R
 # scripts unchanged (design D20 rollback).
 PY_CROSSWALKS="team_crosswalk schedule_crosswalk player_crosswalk"
