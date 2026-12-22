@@ -87,7 +87,7 @@ AUTOMATION = (
 )
 AUTOMATION_DERIVED = (
     "`.github/workflows/daily_wnba.yml` — the daily `-l python` run builds and publishes this "
-    "dataset only while the repository variable `SDV_PUBLISH_DERIVED` is `1`. "
+    "dataset, unless the repository variable `SDV_PUBLISH_DERIVED` is `0`. "
     "`scripts/daily_wnba_data_processor.sh -l derived` (the workflow's `derived_only` input) "
     "builds and publishes past seasons. There is no R version."
 )
@@ -303,7 +303,10 @@ def load_table(dataset: str) -> str:
     r_loader, py_loader = LOADERS[dataset]
     table = f"| | |\n|---|---|\n| **R** | `{r_loader}` |\n| **Python** | `{py_loader}` |\n"
     if dataset in LOADERS_PENDING:
-        table += "\nThese loaders are not released yet; they follow the first published files.\n"
+        table += (
+            "\nThese loaders are in the GitHub versions of wehoop and sportsdataverse; "
+            "they reach CRAN and PyPI with the next releases.\n"
+        )
     return table
 
 

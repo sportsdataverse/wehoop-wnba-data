@@ -166,4 +166,4 @@ def test_an_unknown_mode_is_refused(tmp_path):
 def test_the_workflow_offers_the_mode():
     yml = (SH.parents[1] / ".github/workflows/daily_wnba.yml").read_text(encoding="utf-8")
     assert 'if [ "${{ inputs.derived_only }}" = "true" ]; then' in yml and "-l derived" in yml
-    assert "SDV_PUBLISH_DERIVED: ${{ vars.SDV_PUBLISH_DERIVED }}" in yml
+    assert "SDV_PUBLISH_DERIVED: ${{ vars.SDV_PUBLISH_DERIVED || '1' }}" in yml
