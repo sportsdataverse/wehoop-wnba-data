@@ -1,0 +1,18 @@
+From https://github.com/sportsdataverse/wehoop-wnba-data
+ * branch            main       -> FETCH_HEAD
+::group::wnba_data_build percentiles 2025
+2026-12-22 08:46:17 [INFO] wnba_data_build: percentiles 2025: season-level build starting (raw=None via disk)
+2026-12-22 08:46:17 [INFO] wnba_data_build: wrote ../wnba/percentiles/parquet/percentiles_2025.parquet (21.5KB) + - (no tree csv) + percentiles_2025.rds (11.3KB), 99 rows x 27 cols; manifest n/a (not manifested)
+2026-12-22 08:46:18 [INFO] wnba_data_build: percentiles 2025: publish guard ok
+2026-12-22 08:46:18 [INFO] wnba_data_build: uploading percentiles_2025.rds (11.3KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_percentiles
+2026-12-22 08:46:19 [INFO] wnba_data_build: uploaded percentiles_2025.rds -> espn_wnba_percentiles (asset 1/3)
+2026-12-22 08:46:19 [INFO] wnba_data_build: uploading percentiles_2025.csv (34.2KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_percentiles
+2026-12-22 08:46:20 [INFO] wnba_data_build: uploaded percentiles_2025.csv -> espn_wnba_percentiles (asset 2/3)
+2026-12-22 08:46:20 [INFO] wnba_data_build: uploading percentiles_2025.parquet (21.5KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_percentiles
+2026-12-22 08:46:21 [INFO] wnba_data_build: uploaded percentiles_2025.parquet -> espn_wnba_percentiles (asset 3/3)
+2026-12-22 08:46:29 [INFO] wnba_data_build: stamped espn_wnba_percentiles with timestamp.txt, timestamp.json, package_function.txt, package_function.json
+2026-12-22 08:46:29 [INFO] wnba_data_build: percentiles 2025: done -- 99 rows in 11.6s
+2026-12-22 08:46:29 [INFO] wnba_data_build: percentiles 2025: season complete -- 99 rows
+::endgroup::
+season 2025 EXIT=0
+pushed: WNBA Data Update (Start: 2025 End: 2025) (attempt 1)
