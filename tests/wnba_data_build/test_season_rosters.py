@@ -1,7 +1,7 @@
 """Past-season rosters come from the season's game rosters, not from today's team pages.
 
 ESPN's roster endpoint ignores the season, so the 2024 and 2025 captures (May 2026) list 2026 players.
-Fixtures: slices of the published 2025 and 2026 files, and the two raw captures filed under 2025.
+Fixtures: slices of the published 2005, 2025 and 2026 files, and the two raw captures filed under 2025.
 """
 
 import shutil
@@ -50,6 +50,79 @@ def test_all_star_sides_are_left_out(built_2025):
 def test_a_traded_player_has_a_row_for_each_team(built_2025):
     """Kaila Charles played for Dallas and Golden State in 2025."""
     assert set(built_2025.filter(pl.col("athlete_id") == "4065780")["team_id"]) == {3, 129689}
+
+
+@pytest.fixture(scope="module")
+def built_2005() -> pl.DataFrame:
+    return reshapers._rosters_from_games(2005, BASE)
+
+
+def test_players_filed_under_a_team_for_one_game_are_left_out(built_2005):
+    """Games 250521017 and 250717003 also list players of the four teams' earlier squads.
+
+    Merlakia Jones and Margo Dydek, say, never appear for Detroit or San Antonio again that season.
+    """
+    games = pl.read_parquet(BASE / "game_rosters/parquet/game_rosters_2005.parquet")
+    listed = _pairs(games.drop_nulls("athlete_id"))
+    left_out = listed - _pairs(built_2005)
+    names = {
+        (r["team_abbreviation"], r["athlete_display_name"])
+        for r in games.drop_nulls("athlete_id").iter_rows(named=True)
+        if (int(r["team_id"]), int(r["athlete_id"])) in left_out
+    }
+    assert len(left_out) == 22
+    assert {("TUL", "Merlakia Jones"), ("SAS", "Margo Dydek"), ("IND", "Niele Ivey")} <= names
+    assert {t for t, _ in names} == {"HOU", "IND", "SAS", "TUL"}
+    assert built_2005.group_by("team_id").len()["len"].max() <= 17
+
+
+def test_one_or_two_players_listed_once_are_kept(tmp_path):
+    """A team also dresses a short-term signing for a single game; only three or more are a wrong squad."""
+    shutil.copytree(BASE, tmp_path / "wnba")
+    path = tmp_path / "wnba/game_rosters/parquet/game_rosters_2005.parquet"
+    games = pl.read_parquet(path)
+    wrong = games.filter(
+        pl.col("athlete_display_name").is_in(["Merlakia Jones", "Isabel Sanchez"]),
+        pl.col("team_abbreviation") == "TUL",
+    )
+    assert wrong.height == 2
+    others = games.filter(
+        pl.col("athlete_display_name").is_in(["Iciss Tillis", "Amisha Carter"]),
+        pl.col("team_abbreviation") == "TUL",
+    )
+    assert others.height == 2
+    games.join(others, on=["game_id", "team_id", "athlete_id"], how="anti").write_parquet(path)
+    built = _pairs(reshapers._rosters_from_games(2005, tmp_path / "wnba"))
+    assert _pairs(wrong) <= built
+
+
+def test_a_game_without_a_box_score_keeps_its_place_in_the_season(tmp_path):
+    """The box scores stop on August 12, the game rosters don't: Berger's later number still wins."""
+    shutil.copytree(BASE, tmp_path / "wnba")
+    box = tmp_path / "wnba/player_box/parquet/player_box_2025.parquet"
+    pl.read_parquet(box).filter(pl.col("game_date") <= pl.date(2025, 8, 12)).write_parquet(box)
+    row = reshapers._rosters_from_games(2025, tmp_path / "wnba").filter(
+        pl.col("display_name") == "Grace Berger", pl.col("team_id").cast(pl.Int64) == 3
+    )
+    assert row["jersey"].to_list() == ["9"]
+
+
+def test_game_rosters_left_from_an_earlier_build_are_refused(tmp_path):
+    shutil.copytree(BASE, tmp_path / "wnba")
+    path = tmp_path / "wnba/game_rosters/parquet/game_rosters_2025.parquet"
+    games = pl.read_parquet(path)
+    ids = games["game_id"].unique().sort()
+    games.filter(pl.col("game_id").is_in(ids.head(ids.len() // 2).implode())).write_parquet(path)
+    with pytest.raises(reshapers.MissingInputError, match="rebuild game_rosters first"):
+        reshapers._rosters_from_games(2025, tmp_path / "wnba")
+
+
+def test_one_page_that_moved_on_early_does_not_discard_the_rest():
+    """Both real captures describe 2026; one is read as if ESPN had already moved it to 2027."""
+    pages = reshapers._read_rosters(2025, RAW)
+    early = pages[5] | {"season": pages[5]["season"] | {"year": 2027}}
+    assert set(reshapers._own_rosters({3: pages[3], 5: early}, 2026)) == {3, 5}
+    assert reshapers._own_rosters(pages, 2025) == {}
 
 
 def test_today_only_columns_are_null(built_2025):
