@@ -162,7 +162,9 @@ for i in $(seq "${START_YEAR}" "${END_YEAR}"); do
   # Tee inside the block writes to /tmp (untracked) so the `git pull` calls
   # don't trip over their own log output being written to a tracked file.
   {
-    git pull >/dev/null
+    # main only: a bare pull in CI's one-commit checkout fetches every other branch with its history
+    # (11 to 30 minutes a run in the bigger basketball repos, 2026-12-21)
+    git pull origin main >/dev/null
     git config --local user.email "action@github.com"
     git config --local user.name "Github Action"
     SEASON_RC=0
