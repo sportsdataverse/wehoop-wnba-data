@@ -72,11 +72,14 @@ independently of the code. Read by `tests/wnba_data_build/test_second_chance.py`
 ## `season_rosters/` — past-season rosters
 
 Row filters on released files (no column or value changes), downloaded from the release CDN on 2026-12-21
-and written to the same `<dataset>/parquet/` layout as `wnba/`, so the directory works as `base`.
+(2005 on 2026-12-22) and written to the same `<dataset>/parquet/` layout as `wnba/`, so the directory works as `base`.
 Read by `tests/wnba_data_build/test_season_rosters.py`.
 
 | File | Tag | Rows × cols | Filter |
 |---|---|---|---|
+| `game_rosters_2005.parquet` | `espn_wnba_game_rosters` | 1647 × 22 | teams 3, 4, 5, 17 (games 250521017 and 250717003 carry 22 players of earlier squads; three games have no box score) |
+| `player_box_2005.parquet` | `espn_wnba_player_boxscores` | 1592 × 67 | same teams |
+| `player_core_2005.parquet` | `espn_wnba_player_core` | 65 × 36 | those teams' players |
 | `game_rosters_2025.parquet` | `espn_wnba_game_rosters` | 1658 × 22 | teams 3, 5, 129689, 131246, 131247 (the last two are the All-Star sides) |
 | `player_box_2025.parquet` | `espn_wnba_player_boxscores` | 1658 × 68 | same teams |
 | `player_core_2025.parquet` | `espn_wnba_player_core` | 75 × 36 | those teams' players |

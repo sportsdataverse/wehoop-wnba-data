@@ -224,10 +224,13 @@ build_season_rosters <- function(y) {
   )
 
   pages <- purrr::map(team_ids, function(t) read_team_page(y, t))
-  if (any(purrr::map_lgl(pages, captured_after, season = y))) {
+  late <- team_ids[purrr::map_lgl(pages, captured_after, season = y)]
+  if (length(late) > 0) {
     message(glue::glue(
-      "{Sys.time()}: team rosters {y} were captured in a later season; ",
-      "not published. Build them with: python -m wnba_data_build --dataset rosters -s {y} -e {y}"
+      "{Sys.time()}: {length(late)} of {length(team_ids)} team rosters {y} were captured in a ",
+      "later season; not published. Build them from python/ with: ",
+      "uv run python -m wnba_data_build --dataset rosters --base ../wnba -s {y} -e {y} ",
+      "--raw-root <wehoop-wnba-raw checkout or URL>"
     ))
     return(invisible(NULL))
   }

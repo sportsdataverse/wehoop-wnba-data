@@ -107,16 +107,22 @@ the evidence for each number.
 ### Past-season rosters
 
 ESPN's roster endpoint only answers with today's roster, so a capture can hold a later season's players (the
-2024 and 2025 ones do; the payload's `season.year` says so). `rosters_builder` ignores such captures and builds the season
-from the committed `game_rosters`, `player_core` and `player_box`; `player_season_stats` ignores them too, for the
-player's team. Any season from 2002 builds: `uv run python -m wnba_data_build --dataset rosters -s 2002 -e 2025`.
+2024 and 2025 ones do; the payload's `season.year` says so). When most of a season's captures are from a later one,
+`rosters_builder` ignores them all and builds the season from the built `game_rosters`, `player_core` and `player_box`
+under `wnba/`; `player_season_stats` ignores them too, for the player's team. Any season from 2002 builds, from `python/`
+as the daily script does:
+`uv run python -m wnba_data_build --dataset rosters -s 2002 -e 2025 --base ../wnba --raw-root <raw checkout or URL>`.
 
 - A season with only later captures fails (exit 1) when one of those three files is missing, so the daily order
   builds `rosters` after `game_rosters`.
 - `age`, `experience_years` and the `status_*` columns are null in a season built this way. The published 2024 and
   2025 files have them (2026 values), so the publish guard refuses the first rebuild of those two seasons without
   `skip_publish_guard` / `SDV_SKIP_PUBLISH_GUARD=1`.
-- The R script (`espn_wnba_04`) can't build from the game rosters: it publishes nothing for such a season.
+- ESPN's game rosters for 250521017 and 250717003 (2005) also list 22 players of earlier squads. `_drop_misfiled` leaves
+  out three or more players a team lists only in the same one game without a minute played.
+- When only a few teams' captures are from a later season, those teams and any without a capture come from the game rosters, the rest from
+  their captures. The build fails (exit 1) when the three files are missing or `game_rosters` is older than `player_box`.
+- The R script (`espn_wnba_04`) can't build from the game rosters: with even one such capture it publishes nothing.
 
 ## Generated docs
 
