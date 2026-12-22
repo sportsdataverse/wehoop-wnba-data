@@ -1,5 +1,7 @@
 # `rosters`
 
+ESPN's roster endpoint only answers with today's roster. A season captured while it was current holds that roster. An earlier season is built from its game rosters: one row per team and player listed for at least one game, so a traded player has a row per team, and the All-Star sides are left out. There `age`, `experience_years` and the `status_*` columns are null, because ESPN only knows today's values.
+
 | | |
 |---|---|
 | **Builder** | [`python/espn_wnba_04_rosters_creation.py`](../../python/espn_wnba_04_rosters_creation.py) |

@@ -96,9 +96,9 @@ flatten_athletes <- function(raw) {
   athletes
 }
 
-parse_one_team <- function(season, team_id) {
+read_team_page <- function(season, team_id) {
   url <- glue::glue("{raw_base}/{season}/{team_id}.json")
-  raw <- tryCatch(
+  tryCatch(
     jsonlite::fromJSON(url, simplifyVector = FALSE),
     error = function(e) {
       message(glue::glue(
@@ -107,6 +107,16 @@ parse_one_team <- function(season, team_id) {
       NULL
     }
   )
+}
+
+# ESPN's roster endpoint only answers with today's roster; the page's own
+# season.year says which season that is.
+captured_after <- function(raw, season) {
+  year <- raw[["season"]][["year"]]
+  !is.null(year) && as.integer(year) > season
+}
+
+parse_one_team <- function(season, team_id, raw) {
   if (is.null(raw)) return(NULL)
 
   flat <- flatten_athletes(raw)
@@ -213,8 +223,17 @@ build_season_rosters <- function(y) {
     msg_done = "Compiled {y} ESPN WNBA rosters!"
   )
 
-  rosters <- purrr::map_dfr(team_ids, function(t) {
-    parse_one_team(y, t)
+  pages <- purrr::map(team_ids, function(t) read_team_page(y, t))
+  if (any(purrr::map_lgl(pages, captured_after, season = y))) {
+    message(glue::glue(
+      "{Sys.time()}: team rosters {y} were captured in a later season; ",
+      "not published. Build them with: python -m wnba_data_build --dataset rosters -s {y} -e {y}"
+    ))
+    return(invisible(NULL))
+  }
+
+  rosters <- purrr::map2_dfr(team_ids, pages, function(t, page) {
+    parse_one_team(y, t, page)
   })
 
   if (nrow(rosters) == 0) {

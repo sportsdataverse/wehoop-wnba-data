@@ -68,3 +68,23 @@ a row filter on the committed `wnba/{pbp,team_box,player_box}/parquet/*_2024.par
 changes; sliced 2026-11-30). Its expected second-chance values are the hand counts in sportsdataverse-py
 `tests/fixtures/second_chance/hand_counts.yaml` (`wnba_401620350`), counted play by play from the text
 independently of the code. Read by `tests/wnba_data_build/test_second_chance.py`.
+
+## `season_rosters/` — past-season rosters
+
+Row filters on released files (no column or value changes), downloaded from the release CDN on 2026-12-21
+and written to the same `<dataset>/parquet/` layout as `wnba/`, so the directory works as `base`.
+Read by `tests/wnba_data_build/test_season_rosters.py`.
+
+| File | Tag | Rows × cols | Filter |
+|---|---|---|---|
+| `game_rosters_2025.parquet` | `espn_wnba_game_rosters` | 1658 × 22 | teams 3, 5, 129689, 131246, 131247 (the last two are the All-Star sides) |
+| `player_box_2025.parquet` | `espn_wnba_player_boxscores` | 1658 × 68 | same teams |
+| `player_core_2025.parquet` | `espn_wnba_player_core` | 75 × 36 | those teams' players |
+| `game_rosters_2026.parquet` | `espn_wnba_game_rosters` | 1141 × 22 | teams 3, 5 |
+| `player_box_2026.parquet` | `espn_wnba_player_boxscores` | 1141 × 68 | teams 3, 5 |
+| `player_core_2026.parquet` | `espn_wnba_player_core` | 36 × 36 | those teams' players |
+| `rosters_2026.parquet` | `espn_wnba_rosters` | 30 × 36 | teams 3, 5 |
+
+The raw captures under `raw/wnba/team_rosters/json/2025` and the released `rosters_2025.parquet` were taken in
+May 2026: their players are the 2026 rosters (`season.year` in each payload says so). The parity test therefore
+builds them as season 2026.

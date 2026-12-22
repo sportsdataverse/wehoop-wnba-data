@@ -102,8 +102,9 @@ def build_season(
         BuildError: A game failed (no readable payload, or its reshape raised) and is not in
             ``allow_failed_games``, the raw season schedule cannot be read,
             no game reshaped, the season has no games and ``allow_empty`` is
-            False or a scheduled game has already started, or (event order on)
-            a v3-era season placed no game.
+            False or a scheduled game has already started, (event order on)
+            a v3-era season placed no game, or a season built from other datasets
+            lacks one of them.
 
     Example:
         Quick start::
@@ -145,13 +146,17 @@ def build_season(
             )
             io.write_unmatched(out, spec, season, base=base)
         else:
-            out = reshapers.SEASON_BUILDERS[dataset](season, raw_root=root, base=Path(base))
+            try:
+                out = reshapers.SEASON_BUILDERS[dataset](season, raw_root=root, base=Path(base))
+            except reshapers.MissingInputError as exc:
+                raise BuildError(str(exc)) from exc
         if out.height == 0:
             log.warning(
                 "%s %s: season-level build produced 0 rows; nothing written", dataset, season
             )
             return out
-        io.write_dataset(out, spec, season, base=base)
+        source = reshapers.rosters_source(out) if dataset == "rosters" else None
+        io.write_dataset(out, spec, season, base=base, source_endpoint=source)
         if publish_release or dry_run:
             publish.publish_dataset(spec, season, base=base, dry_run=dry_run)
         if dataset == "schedules":
