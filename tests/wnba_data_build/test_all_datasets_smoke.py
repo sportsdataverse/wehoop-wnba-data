@@ -31,6 +31,7 @@ _SEASON = {
     "team_season_stats": 2025,
     "standings": 2025,
     "draft": 2026,
+    "percentiles": 2023,
 }
 
 
@@ -50,9 +51,13 @@ def test_each_dataset_builds(dataset, tmp_path, monkeypatch):
         dataset == "rosters"
     ):  # the 2025 captures hold 2026 rosters, so 2025 comes from its game rosters
         shutil.copytree(FX / "season_rosters", tmp_path, dirs_exist_ok=True)
+    if dataset == "percentiles":  # percentiles read the built team_box and schedules parquets
+        shutil.copytree(FX / "derived", tmp_path, dirs_exist_ok=True)
     df = build_season(dataset, season, base=tmp_path, raw_root=FX / "raw", dry_run=True)
     assert df.height > 0
     spec = REGISTRY[dataset]
     assert (tmp_path / spec.dataset / "parquet" / f"{spec.stem}_{season}.parquet").exists()
-    # pbp/team_box/player_box commit gzipped csv to the tree (spec.csv_suffix).
-    assert (tmp_path / spec.dataset / "csv" / f"{spec.stem}_{season}{spec.csv_suffix}").exists()
+    # pbp/team_box/player_box commit gzipped csv to the tree (spec.csv_suffix); percentiles' csv is
+    # release-only.
+    csv = tmp_path / spec.dataset / "csv" / f"{spec.stem}_{season}{spec.csv_suffix}"
+    assert csv.exists() == spec.write_tree_csv == (dataset != "percentiles")

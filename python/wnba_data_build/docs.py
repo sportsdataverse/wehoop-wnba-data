@@ -41,7 +41,7 @@ from pathlib import Path
 
 import polars as pl
 
-from wnba_data_build.config import REGISTRY
+from wnba_data_build.config import FIRST_SEASON, REGISTRY
 from wnba_data_build.models import FLAG_ONLY_COLUMNS, MODELS, polars_schema
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -75,6 +75,7 @@ BUILDER = {
     "schedules": "python/espn_wnba_14_schedules_creation.py",
     "shots": "python/espn_wnba_15_shots_creation.py",
     "player_core": "python/espn_wnba_16_player_core_creation.py",
+    "percentiles": "python/espn_wnba_17_percentiles_creation.py",
 }
 
 AUTOMATION = (
@@ -84,9 +85,21 @@ AUTOMATION = (
     "included). Draft refreshes annually via `annual_wnba_draft.yml`; rosters "
     "additionally refresh weekly via `weekly_wnba.yml`."
 )
+AUTOMATION_DERIVED = (
+    "`.github/workflows/daily_wnba.yml` — the daily `-l python` run builds and publishes this "
+    "dataset only while the repository variable `SDV_PUBLISH_DERIVED` is `1`. "
+    "`scripts/daily_wnba_data_processor.sh -l derived` (the workflow's `derived_only` input) "
+    "builds and publishes past seasons. There is no R version."
+)
 
 #: dataset -> what a reader has to know before using it, shown at the top of its page.
 NOTES: dict[str, str] = {
+    "percentiles": (
+        "The 1st to 99th percentile of team-game rates in a season, one row per percentile. Each "
+        "column is ranked on its own, so a row is not one team's game. For turnover rate, low is "
+        "good. Seasons from 2004. The All-Star games and the Commissioner's Cup final are left "
+        "out."
+    ),
     "rosters": (
         "ESPN's roster endpoint only answers with today's roster. A season captured while it was "
         "current holds that roster. An earlier season is built from its game rosters: one row per "
@@ -148,8 +161,16 @@ LOADERS: dict[str, tuple[str, str]] = {
         "wehoop::load_wnba_player_crosswalk()",
         "sportsdataverse.wnba.load_wnba_player_crosswalk()",
     ),
+    "percentiles": (
+        "wehoop::load_wnba_percentiles()",
+        "sportsdataverse.wnba.load_wnba_percentiles()",
+    ),
 }
 assert set(LOADERS) == set(REGISTRY), "LOADERS must cover exactly the registry's datasets"
+
+#: Datasets whose loaders are not in a wehoop / sportsdataverse-py version yet: they follow the
+#: first published files. Drop a name here when its loaders ship.
+LOADERS_PENDING = frozenset({"percentiles"})
 
 _TEAM = "ESPN team id; the same id in every ESPN dataset here (joins `team_id`)."
 #: id column -> what it joins to. A page lists the ones its schema carries, so
@@ -202,7 +223,7 @@ def _descriptions() -> dict[str, str]:
     """Column name -> description, merged across every schema in the store.
 
     A column named ``game_id`` means the same thing in every dataset, so the
-    store is flattened by name.
+    store is flattened by name. A ``dataset.column`` key wins over the plain name.
     """
     path = Path(__file__).with_name("column_descriptions.yaml")
     if not path.exists():
@@ -269,7 +290,8 @@ def column_table(dataset: str) -> str:
     descriptions = _descriptions()
     lines = ["| col_name | type | description |", "|---|---|---|"]
     for name, dtype in polars_schema(dataset).items():
-        lines.append(f"| `{name}` | {dtype} | {descriptions.get(name, '')} |")
+        text = descriptions.get(f"{dataset}.{name}") or descriptions.get(name, "")
+        lines.append(f"| `{name}` | {dtype} | {text} |")
     for name, dtype in FLAG_ONLY_COLUMNS.get(dataset, pl.Schema()).items():
         text = f"{descriptions.get(name, '')} Absent when built with `SDV_PBP_EVENT_ORDER=0` (the event order is on by default)."
         lines.append(f"| `{name}` | {dtype} | {text.strip()} |")
@@ -279,7 +301,10 @@ def column_table(dataset: str) -> str:
 def load_table(dataset: str) -> str:
     """The R + Python loader that reads this dataset's release."""
     r_loader, py_loader = LOADERS[dataset]
-    return f"| | |\n|---|---|\n| **R** | `{r_loader}` |\n| **Python** | `{py_loader}` |\n"
+    table = f"| | |\n|---|---|\n| **R** | `{r_loader}` |\n| **Python** | `{py_loader}` |\n"
+    if dataset in LOADERS_PENDING:
+        table += "\nThese loaders are not released yet; they follow the first published files.\n"
+    return table
 
 
 def _join_target(column: str) -> str | None:
@@ -366,7 +391,7 @@ def dataset_page(dataset: str, *, live: bool) -> str:
 {join_table(dataset)}
 ## Automation
 
-{AUTOMATION}
+{AUTOMATION_DERIVED if dataset in FIRST_SEASON else AUTOMATION}
 
 ## Columns
 

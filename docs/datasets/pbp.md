@@ -70,10 +70,10 @@
 | `away_team_mascot` | String | Away team mascot. |
 | `away_team_abbrev` | String | Away team abbreviation. |
 | `away_team_name_alt` | String | Alternate away team name. |
-| `game_spread` | Float64 | Pregame point spread (positive = home favored magnitude). |
+| `game_spread` | Float64 | The home team's line as ESPN gives it: negative = home favored (-5.5), the negation of `home_team_spread`. Files published before 2026-12-22 carry it unsigned: read the side from `home_team_spread` or `home_favorite` there. |
 | `home_favorite` | Boolean | True when the home team was the pregame favorite. |
 | `game_spread_available` | Boolean | True when a real pregame spread was found (not a default). |
-| `home_team_spread` | Float64 | Spread from the home team's perspective. |
+| `home_team_spread` | Float64 | The line as the expected home margin: positive = home favored. |
 | `qtr` | Int64 | Quarter number (1-4; overtime numbered onward). |
 | `time` | String | Game clock display string at the play. |
 | `clock_minutes` | Int64 | Game clock minutes component. |

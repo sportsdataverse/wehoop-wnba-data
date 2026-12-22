@@ -49,6 +49,14 @@ def _assert_no_invented_line(py: pl.DataFrame) -> None:
         assert no_line.get_column(c).null_count() == no_line.height, f"{c} set on a no-line row"
 
 
+def _assert_signed_line(py: pl.DataFrame) -> None:
+    """``game_spread`` is ESPN's home line, negative = home favored (sportsdataverse-py #1675)."""
+    line = py.filter(pl.col("home_team_spread").is_not_null())
+    assert line.height > 0
+    assert line.filter(pl.col("game_spread") != -pl.col("home_team_spread")).height == 0
+    assert line.filter(pl.col("home_favorite") == True)["game_spread"].max() < 0  # noqa: E712
+
+
 # sportsdataverse-py #1412: the second-chance play flags the pbp build appends (test_second_chance.py
 # checks their values against a hand count).
 # sportsdataverse-py #1491: with the event order on (the default) the build places the rows by the v3
@@ -85,6 +93,8 @@ def test_pbp_parity(season, tmp_path, monkeypatch):
     assert [m for m in check_frame("pbp", py) if "flag-only" in m] == []
     assert "score_source" in py.columns
     _assert_no_invented_line(py)
+    if season == 2026:  # the 2025 fixture games have no line
+        _assert_signed_line(py)
     for c in SCORE_COLS + LINE_COLS:  # left the value comparison; keep the dtype contract
         assert py.schema[c] == pl.read_parquet_schema(str(oracle))[c], c
     assert_parquet_parity(

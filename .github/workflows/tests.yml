@@ -28,6 +28,7 @@ jobs:
           # check below to have anything to compare against; the payload trees
           # under wnba/ stay excluded (docs.py tolerates a missing manifest).
           sparse-checkout: |
+            .github/workflows
             python
             tests
             scripts

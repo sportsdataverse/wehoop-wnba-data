@@ -199,9 +199,9 @@ team_score: Row team's score after the play (or team total in box frames).
 home_timeout_called: True when the home team called timeout on the play.
 away_timeout_called: True when the away team called timeout on the play.
 home_favorite: True when the home team was the pregame favorite.
-game_spread: Pregame point spread (positive = home favored magnitude).
+game_spread: "The home team's line as ESPN gives it: negative = home favored (-5.5), the negation of `home_team_spread`. Files published before 2026-12-22 carry it unsigned: read the side from `home_team_spread` or `home_favorite` there."
 game_spread_available: True when a real pregame spread was found (not a default).
-home_team_spread: Spread from the home team's perspective.
+home_team_spread: "The line as the expected home margin: positive = home favored."
 home_team_name: Home team nickname.
 home_team_mascot: Home team mascot.
 home_team_abbrev: Home team abbreviation.
@@ -396,3 +396,32 @@ type: Row type from the source feed (e.g. official assignment type).
 # --- misc ---------------------------------------------------------------------
 reason: Reason string attached to the row (e.g. DNP reason).
 short_description: Short description of the row's entity.
+
+# --- percentiles --------------------------------------------------------------
+# A `dataset.column` key wins over the plain name on that dataset's page.
+percentiles.pctile: "Rung of the ladder, 0.01 to 0.99. Every other cell is the value at that quantile of the season's team-games."
+percentiles.pts: "Points scored by a team in a game."
+percentiles.possessions: "Estimated possessions in the game."
+percentiles.pace: "Possessions per 40 minutes."
+percentiles.off_rtg: "Points scored per 100 possessions."
+percentiles.net_rtg: "Points scored minus points allowed, per 100 possessions."
+percentiles.efg_pct: "Effective field-goal percentage as a fraction, (FGM + 0.5 * 3PM) / FGA."
+percentiles.ts_pct: "True-shooting percentage as a fraction, points / (2 * (FGA + 0.44 * FTA))."
+percentiles.fg_pct: "Field-goal percentage as a fraction."
+percentiles.fg2_pct: "Two-point field-goal percentage as a fraction."
+percentiles.fg3_pct: "Three-point field-goal percentage as a fraction."
+percentiles.ft_pct: "Free-throw percentage as a fraction."
+percentiles.fg3a_rate: "Share of field-goal attempts that were threes."
+percentiles.ft_rate: "Free-throw attempts per field-goal attempt."
+percentiles.tov_pct: "Share of plays ending in a turnover. A high rung is a turnover-prone game, not a good one."
+percentiles.orb_pct: "Share of available offensive rebounds the team took."
+percentiles.drb_pct: "Share of available defensive rebounds the team took."
+percentiles.ast_pct: "Assists per made field goal."
+percentiles.stl_pct: "Steals per opponent possession."
+percentiles.blk_pct: "Blocks per opponent two-point attempt."
+percentiles.reb: "Offensive plus defensive rebounds by a team in a game. Team rebounds are left out: ESPN counts them in some seasons only."
+percentiles.ast: "Assists by a team in a game."
+percentiles.stl: "Steals by a team in a game."
+percentiles.blk: "Blocks by a team in a game."
+percentiles.tov: "Turnovers by a team in a game."
+percentiles.team_games: "Regular-season and playoff team-games the ladder ranks. ESPN has no box score for about one game in ten of 2004."

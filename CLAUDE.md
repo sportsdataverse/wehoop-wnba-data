@@ -14,13 +14,14 @@ Pipeline: `ESPN -> wehoop-wnba-raw --push--> wehoop-wnba-data [HERE] --release--
 Driven by the single entrypoint `scripts/daily_wnba_data_processor.sh`
 (getopts `-s -e -l`; loops seasons, builds each dataset, commits + pushes).
 `-l python` is the default (`wnba_data_build`); `-l R` is the retained
-rollback over `espn_wnba_01`…`10`. `scripts/daily_wnba_R_processor.sh` is a
+rollback over `espn_wnba_01`…`10`; `-l derived` builds only `percentiles`. `scripts/daily_wnba_R_processor.sh` is a
 deprecation shim that execs it with `-l R`. Reads raw JSON from
 `raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw`, not a local clone.
 
 ```sh
 bash scripts/daily_wnba_data_processor.sh -s 2025 -e 2025        # full daily compile (python)
 bash scripts/daily_wnba_data_processor.sh -s 2025 -e 2025 -l R   # R rollback
+bash scripts/daily_wnba_data_processor.sh -s 2004 -e 2026 -l derived   # build + PUBLISH only percentiles
 Rscript R/espn_wnba_01_pbp_creation.R -s 2025 -e 2025     # any single creation script
 ```
 
@@ -29,6 +30,13 @@ the `shots` filtered subset), `_02_team_box`, `_03_player_box`, `_04_rosters`,
 `_05_player_season_stats`, `_06_team_season_stats`, `_07_standings`,
 `_09_game_rosters`, `_10_officials`, then `wnba_11_team_crosswalk`,
 `wnba_12_schedule_crosswalk`, `wnba_13_player_crosswalk`.
+One **derived** dataset (17) comes last: `percentiles`, 99-rung ladders of
+team-game rates from sportsdataverse-py's `analytics` functions, built from the
+tree's team_box + schedules, 2004 on (ESPN has boxes for only 197 of 2003's 255
+games). The daily Python run builds and publishes it only when the repo variable
+`SDV_PUBLISH_DERIVED` is `1` (`-l R` never does); a failure there warns and never
+fails the run. A backfill is `-l derived`.
+
 `espn_wnba_08_draft_creation.R` is NOT in the daily flow — draft runs annually.
 One-time bootstraps live in `ops/init/` (run from the repo root):
 `0000_create_wehoop_releases_init.R` (creates release tags idempotently),
@@ -152,6 +160,7 @@ as the daily script does:
 | [`python/espn_wnba_14_schedules_creation.py`](python/espn_wnba_14_schedules_creation.py) | [`schedules`](docs/datasets/schedules.md) | [`espn_wnba_schedules`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_schedules) | 2026-11-13 |
 | [`python/espn_wnba_15_shots_creation.py`](python/espn_wnba_15_shots_creation.py) | [`shots`](docs/datasets/shots.md) | [`espn_wnba_shots`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_shots) | 2026-12-12 |
 | [`python/espn_wnba_16_player_core_creation.py`](python/espn_wnba_16_player_core_creation.py) | [`player_core`](docs/datasets/player_core.md) | [`espn_wnba_player_core`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_player_core) | 2026-11-13 |
+| [`python/espn_wnba_17_percentiles_creation.py`](python/espn_wnba_17_percentiles_creation.py) | [`percentiles`](docs/datasets/percentiles.md) | [`espn_wnba_percentiles`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_percentiles) | — |
 <!-- END GENERATED: datasets -->
 
 ## Alt-source crosswalk fill (droplet cron)

@@ -66,6 +66,9 @@ KNOWN_UNPAIRED: dict[str, str] = {
         "R writes it inside espn_wnba_01_pbp_creation.R (verified: saveRDS + "
         "write_parquet to wnba/shots/) rather than as its own numbered stage."
     ),
+    "percentiles": (
+        "Derived dataset: the calculation lives in sportsdataverse-py and has no R twin."
+    ),
 }
 
 #: Numbered shims that are NOT datasets — orchestrators (``all``) or artifacts

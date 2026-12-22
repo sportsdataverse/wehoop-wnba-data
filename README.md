@@ -74,6 +74,7 @@ flowchart TB;
         B13[python/espn_wnba_13_player_crosswalk_creation.py]-->B14[python/espn_wnba_14_schedules_creation.py];
         B14[python/espn_wnba_14_schedules_creation.py]-->B15[python/espn_wnba_15_shots_creation.py];
         B15[python/espn_wnba_15_shots_creation.py]-->B16[python/espn_wnba_16_player_core_creation.py];
+        B16[python/espn_wnba_16_player_core_creation.py]-->B17[python/espn_wnba_17_percentiles_creation.py];
     end;
 
     subgraph C[sportsdataverse-data Releases];
@@ -150,6 +151,7 @@ The columns of every dataset are listed in [`docs/datasets/`](docs/datasets/).
 | [`python/espn_wnba_14_schedules_creation.py`](python/espn_wnba_14_schedules_creation.py) | [`schedules`](docs/datasets/schedules.md) | [`espn_wnba_schedules`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_schedules) | 2026-11-13 |
 | [`python/espn_wnba_15_shots_creation.py`](python/espn_wnba_15_shots_creation.py) | [`shots`](docs/datasets/shots.md) | [`espn_wnba_shots`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_shots) | 2026-12-12 |
 | [`python/espn_wnba_16_player_core_creation.py`](python/espn_wnba_16_player_core_creation.py) | [`player_core`](docs/datasets/player_core.md) | [`espn_wnba_player_core`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_player_core) | 2026-11-13 |
+| [`python/espn_wnba_17_percentiles_creation.py`](python/espn_wnba_17_percentiles_creation.py) | [`percentiles`](docs/datasets/percentiles.md) | [`espn_wnba_percentiles`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_percentiles) | — |
 <!-- END GENERATED: datasets -->
 
 ## **Usage**
@@ -242,7 +244,8 @@ wehoop-wnba-data/
 │   ├── espn_wnba_13_player_crosswalk_creation.py
 │   ├── espn_wnba_14_schedules_creation.py
 │   ├── espn_wnba_15_shots_creation.py
-│   └── espn_wnba_16_player_core_creation.py
+│   ├── espn_wnba_16_player_core_creation.py
+│   └── espn_wnba_17_percentiles_creation.py
 ├── scripts/   # bash drivers (the daily/weekly entry points)
 │   ├── cron_alt_fill.sh
 │   ├── cron_crosswalks.sh
@@ -252,6 +255,7 @@ wehoop-wnba-data/
 │   ├── fixtures/
 │   ├── wnba_data_build/
 │   ├── __init__.py
+│   ├── test_daily_processor_modes.py
 │   ├── test_daily_processor_pbp_skip.py
 │   ├── test_output_parity_harness.py
 │   ├── test_r_player_season_stats.py
@@ -278,7 +282,7 @@ wehoop-wnba-data/
 
 | Report | What it is | Last updated |
 |---|---|---|
-| [Dataset docs (column-level, generated)](docs/datasets/) | 16 files, one per item | 2026-12-22 |
+| [Dataset docs (column-level, generated)](docs/datasets/) | 17 files, one per item | 2026-12-22 |
 
 <!-- END GENERATED: reports -->
 
@@ -352,6 +356,7 @@ Every numbered pipeline stage in `python/` (auto-listed; run subsets with the `s
 - `python/espn_wnba_14_schedules_creation.py`
 - `python/espn_wnba_15_shots_creation.py`
 - `python/espn_wnba_16_player_core_creation.py`
+- `python/espn_wnba_17_percentiles_creation.py`
 
 ## **Maintainer setup**
 

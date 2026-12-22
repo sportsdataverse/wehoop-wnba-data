@@ -48,8 +48,11 @@ wnba_data_build = ["column_descriptions.yaml"]
 # Moved to a086acc (sdv-py #1524/#1528, the pbp descriptor flags): of the commits since 0373295, the only ones
 # touching code this build imports append columns after the order step (#1524, #1528) or drop player injuries
 # (#1508); no row moves.
+# Moved to bb8ad6f0 (2026-12-22) for the percentiles build (#1775). Of the code this build imports, one change moves
+# values: pbp game_spread is ESPN's signed home line, negative = home favored (#1675, owner 2026-12-15). Seasons
+# published before this pin keep it unsigned until they are rebuilt. The event order code is unchanged.
 [tool.uv.sources]
-sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "ab566ac7ee19a1865091a40ac5a840779e7ace3c" }
+sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "bb8ad6f0b06bd86725abb4c179c2a3ccc0974ea2" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
