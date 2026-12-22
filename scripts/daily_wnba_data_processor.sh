@@ -90,8 +90,8 @@ R_DATASETS=(
   R/espn_wnba_10_officials_creation.R
 )
 
-# Derived dataset (ACC-2026-0365) and what it reads out of THIS run's tree. Off in the daily run
-# until the repo variable SDV_PUBLISH_DERIVED is "1".
+# Derived dataset (ACC-2026-0365) and what it reads out of THIS run's tree. The daily workflow sets
+# SDV_PUBLISH_DERIVED to "1" unless the repo variable of that name is "0".
 PY_DERIVED="percentiles"
 declare -A DERIVED_DEPENDS_ON=(
   [percentiles]="team_box schedules"

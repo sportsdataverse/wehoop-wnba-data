@@ -56,8 +56,8 @@ not the raw repo, and move to Python when those source surfaces land in
 sportsdataverse.
 
 `percentiles` (2004 on) reads the built team_box and schedules parquets through
-sportsdataverse-py; the daily run builds it only while the repo variable
-`SDV_PUBLISH_DERIVED` is `1`, and `-l derived` backfills it.
+sportsdataverse-py; the daily run builds it unless the repo variable
+`SDV_PUBLISH_DERIVED` is `0`, and `-l derived` backfills it.
 
 The daily cron (`.github/workflows/daily_wnba.yml` →
 `scripts/daily_wnba_data_processor.sh`) runs this producer for all 11

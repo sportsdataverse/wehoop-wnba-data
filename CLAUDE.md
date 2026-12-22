@@ -33,8 +33,9 @@ the `shots` filtered subset), `_02_team_box`, `_03_player_box`, `_04_rosters`,
 One **derived** dataset (17) comes last: `percentiles`, 99-rung ladders of
 team-game rates from sportsdataverse-py's `analytics` functions, built from the
 tree's team_box + schedules, 2004 on (ESPN has boxes for only 197 of 2003's 255
-games). The daily Python run builds and publishes it only when the repo variable
-`SDV_PUBLISH_DERIVED` is `1` (`-l R` never does); a failure there warns and never
+games). The daily workflow builds and publishes it, unless the repo variable
+`SDV_PUBLISH_DERIVED` is `0`; it is skipped when an input was not rebuilt that run.
+A local run needs `SDV_PUBLISH_DERIVED=1`, and `-l R` never builds it; a failure there warns and never
 fails the run. A backfill is `-l derived`.
 
 `espn_wnba_08_draft_creation.R` is NOT in the daily flow — draft runs annually.
