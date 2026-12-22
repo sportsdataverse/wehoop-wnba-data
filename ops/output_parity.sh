@@ -102,7 +102,10 @@ for f in "${REPO_DIR}"/R/espn_wnba_[0-9][0-9]_*_creation.R; do
     # NEVER invoke the stage directly: it publishes to the live release with no
     # dry-run gate. The wrapper replaces the publisher before sourcing it and
     # aborts if that swap fails, so this fails closed.
-    SDV_PARITY_STAGE="$f" "${RSCRIPT}" "${REPO_DIR}/ops/_r_no_publish.R" \
+    # SDV_R_UPLOAD_PBP=1: without it stages 01-03 neither upload nor WRITE (#48), so there
+    # is no R parquet to compare. Set for this one command only: the publisher is already
+    # replaced and the cwd is a temp tree, so the writes land in ${R_OUT} and nothing uploads.
+    SDV_R_UPLOAD_PBP=1 SDV_PARITY_STAGE="$f" "${RSCRIPT}" "${REPO_DIR}/ops/_r_no_publish.R" \
       -s "${SEASON}" -e "${SEASON}" || {
       echo "::error ::R stage $(basename "$f") failed" >&2; exit 1; }
   fi
