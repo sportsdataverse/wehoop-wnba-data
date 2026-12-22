@@ -51,6 +51,8 @@ def test_rosters_parity(tmp_path):
         FX / "raw/wnba/team_rosters/json/2025", tmp_path / "raw/wnba/team_rosters/json/2026"
     )
     py = reshapers.rosters_builder(2026, raw_root=tmp_path / "raw", base=tmp_path)
+    assert set(py["roster_source"]) == {"espn_team_page"}
+    py = py.drop("roster_source")  # newer than the oracle
     oracle = tmp_path / "rosters_2026.parquet"
     r = pl.read_parquet(FX / "released" / "rosters_2025.parquet")
     r.with_columns(pl.lit(2026, r.schema["season"]).alias("season")).write_parquet(oracle)

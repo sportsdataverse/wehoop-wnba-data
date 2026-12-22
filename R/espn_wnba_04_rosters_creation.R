@@ -203,7 +203,8 @@ parse_one_team <- function(season, team_id, raw) {
     }),
     status_id = purrr::map_chr(flat, ~ safe_chr(.x[["status"]][["id"]])),
     status_name = purrr::map_chr(flat, ~ safe_chr(.x[["status"]][["name"]])),
-    status_type = purrr::map_chr(flat, ~ safe_chr(.x[["status"]][["type"]]))
+    status_type = purrr::map_chr(flat, ~ safe_chr(.x[["status"]][["type"]])),
+    roster_source = "espn_team_page"
   )
 }
 

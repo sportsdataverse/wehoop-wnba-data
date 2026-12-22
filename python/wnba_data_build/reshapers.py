@@ -472,6 +472,10 @@ def _dated_games(games: pl.DataFrame, box: pl.DataFrame, season: int) -> pl.Data
     )
 
 
+#: ``roster_source`` of a row: ESPN's own team page, or worked out here from the season's box scores.
+TEAM_PAGE, FROM_BOX_SCORES = "espn_team_page", "derived_from_box_scores"
+
+
 def _rosters_from_games(season: int, base: Path) -> pl.DataFrame:
     """A past season's rosters: every player listed on a team's game rosters that season.
 
@@ -559,6 +563,7 @@ def _rosters_from_games(season: int, base: Path) -> pl.DataFrame:
             pl.format("https://www.espn.com/wnba/player/_/id/{}/{}", "athlete_id", "slug").alias(
                 "link_web"
             ),
+            pl.lit(FROM_BOX_SCORES).alias("roster_source"),
         )
         .sort("team_id", "display_name", "athlete_id")
     )
@@ -587,6 +592,7 @@ def rosters_builder(season: int, *, raw_root: Path, base: Path) -> pl.DataFrame:
                 "team_rosters", season, raw_root, helper_wnba_rosters, "team_id", own
             )
         )
+        frame = frame.with_columns(pl.lit(TEAM_PAGE).alias("roster_source"))
         if len(own) == len(captured):
             return frame
     try:

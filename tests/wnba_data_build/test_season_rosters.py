@@ -213,6 +213,12 @@ def test_a_team_without_a_page_comes_from_the_games(tmp_path):
     built = reshapers.rosters_builder(2025, raw_root=raw, base=BASE)
     games = reshapers._rosters_from_games(2025, BASE)
     assert built["team_id"].unique().sort().to_list() == [3, 5, 129689]
+    # every row says which source it is from
+    assert set(built.select("team_id", "roster_source").rows()) == {
+        (3, "espn_team_page"),
+        (5, "derived_from_box_scores"),
+        (129689, "derived_from_box_scores"),
+    }
     rest = pl.col("team_id") != 3
     assert built.filter(rest).equals(games.filter(rest))
 
@@ -241,7 +247,9 @@ def test_same_columns_and_values_as_the_captured_rosters():
     """2026 has both sources: the published captures and its game rosters agree on every shared column."""
     published = pl.read_parquet(BASE / "rosters/parquet/rosters_2026.parquet")
     built = reshapers._rosters_from_games(2026, BASE)
-    assert built.schema == published.schema
+    # the published file is older than the label
+    assert set(built["roster_source"]) == {"derived_from_box_scores"}
+    assert built.drop("roster_source").schema == published.schema
     both = published.select(KEYS).join(built.select(KEYS), on=KEYS)
     assert both.height == published.height
     # ESPN's team pages leave these three out, so every published file has them null; the games have them.
