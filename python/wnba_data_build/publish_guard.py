@@ -110,7 +110,10 @@ def download_published(tag: str, name: str, repo: str, into: Path) -> Path | Non
         if proc.returncode == 0:
             return into / name
         err = proc.stderr.strip()
-        if "no assets match" in err or "release not found" in err:
+        # "no assets to download" is gh's answer for a release that has no file at all yet: the
+        # upload that follows is its first.
+        nothing = ("no assets match", "no assets to download", "release not found")
+        if any(answer in err for answer in nothing):
             return None
     # Unknown is not "nothing published": an unchecked upload is what this module prevents.
     raise PublishGuardError(f"could not read the published {tag}/{name} to compare with: {err}")
