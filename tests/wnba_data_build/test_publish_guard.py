@@ -5,12 +5,14 @@ The module, this test and the fixtures are the same in the four ESPN basketball 
 
 from __future__ import annotations
 
+import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import polars as pl
 import pytest
-from wnba_data_build import publish, publish_guard
+from wnba_data_build import io, publish, publish_guard
 from wnba_data_build.config import REGISTRY
 
 FIX = Path(__file__).parent / "fixtures" / "publish_guard"
@@ -194,16 +196,102 @@ def _publish(tmp_path, new, published, calls):
     )
 
 
+def _released(team_box):
+    """A release holding only this team box: no schedule, so no coverage check."""
+    return lambda tag, name, *a: FIX / team_box if name.startswith("team_box") else None
+
+
 def test_publish_dataset_refuses_before_any_upload(tmp_path):
     calls = []
     with pytest.raises(publish_guard.PublishGuardError, match="1,226 to 1,046.*Not published"):
         _publish(
             tmp_path,
             "mbb_team_box_lost_games.parquet",
-            lambda *a: FIX / "mbb_team_box_before.parquet",
+            _released("mbb_team_box_before.parquet"),
             calls,
         )
     assert calls == []
+
+
+def _git(repo, *args):
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", "-C", str(repo), *who, *args], check=True, capture_output=True)
+
+
+def test_a_refused_file_does_not_stay_in_the_tree(tmp_path, capsys):
+    """Later steps of the run and the commit see the last good season, and only that one goes back."""
+    spec = REGISTRY["team_box"]
+    good, thin = (FIX / f"mbb_team_box_{n}.parquet" for n in ("before", "lost_games"))
+    parquet = io.write_dataset(pl.read_parquet(good), spec, 2027, base=tmp_path)[0]
+    manifest = io.manifest_path(spec, tmp_path)  # by hand: not every repo keeps one for team_box
+    manifest.write_text("season,row_count\n2025,1\n2027,2452\n")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "team_box/parquet", str(manifest))
+    _git(tmp_path, "commit", "-qm", "good")
+    was = parquet.read_bytes()
+    io.write_dataset(pl.read_parquet(good), spec, 2026, base=tmp_path)  # published this run
+    built = io.write_dataset(pl.read_parquet(thin), spec, 2027, base=tmp_path)
+    manifest.write_text("season,row_count\n2025,1\n2026,2452\n2027,2092\n")
+    assert parquet.read_bytes() != was
+    with pytest.raises(publish_guard.PublishGuardError, match="refused files are in") as exc:
+        publish.publish_dataset(
+            spec,
+            2027,
+            base=tmp_path,
+            runner=[].append,
+            exists_check=lambda tag, repo: True,
+            published=_released("mbb_team_box_before.parquet"),
+        )
+    assert "::error ::team_box 2027: rows fell" in capsys.readouterr().out
+    assert parquet.read_bytes() == was
+    assert manifest.read_text() == "season,row_count\n2025,1\n2026,2452\n2027,2452\n"
+    assert (parquet.parent / "team_box_2026.parquet").exists()
+    # What was never committed (the gitignored .rds) is gone from the tree, and kept elsewhere.
+    kept = Path(re.search(r"refused files are in (\S+?)\. Not published", str(exc.value))[1])
+    assert {f.name for f in kept.iterdir()} == {f.name for f in built if "2027" in f.name}
+    assert [f.name for f in tmp_path.glob("team_box/*/*_2027.*")] == [parquet.name]
+    assert pl.read_parquet(kept / parquet.name).height == pl.read_parquet(thin).height
+    shutil.rmtree(kept)
+
+
+def test_an_append_log_loses_only_the_refused_rows():
+    head = b"season,row_count\n2027,5\n2026,9\n2027,7\n"
+    now = head + b"2026,9\n2027,2\n2027,3\n"
+    assert publish_guard._season_rows_back(now, head, 2027) == head + b"2026,9\n"
+
+
+def test_a_first_season_refused_leaves_nothing(tmp_path):
+    f = tmp_path / "team_box_2027.parquet"
+    shutil.copy(FIX / "mbb_team_box_before.parquet", f)
+    assert publish_guard.put_back([f], 2027) is None  # not a git checkout: left alone
+    assert f.exists()
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "empty")
+    shutil.rmtree(publish_guard.put_back([f], 2027))
+    assert not f.exists()
+
+
+def test_coverage_reads_the_release_when_the_tree_has_no_schedule(tmp_path, caplog):
+    new, asked = FIX / "mbb_team_box_lost_games.parquet", []
+
+    def run(schedule):
+        def get(tag, name):
+            asked.append((tag, name))
+            return schedule
+
+        kw = {"base": tmp_path, "league": "mbb", "get": get}
+        return publish_guard.problems("team_box", 2027, new, None, **kw)
+
+    assert any("finals are missing" in p for p in run(FIX / "mbb_schedule.parquet"))
+    assert asked == [("espn_mens_college_basketball_schedules", "mbb_schedule_2027.parquet")]
+    assert run(None) == []  # a season nobody has published a schedule for
+    assert "coverage not checked" in caplog.text
+
+
+def test_the_reference_tags_are_the_ones_this_repo_publishes():
+    for dataset in ("schedules", "player_box"):
+        suffix = {"player_box": "player_boxscores"}.get(dataset, dataset)
+        assert REGISTRY[dataset].tag == publish_guard._TAG_ROOT["wnba"] + suffix
 
 
 def test_publish_dataset_uploads_a_good_file_and_honours_the_override(tmp_path, monkeypatch):
@@ -211,7 +299,7 @@ def test_publish_dataset_uploads_a_good_file_and_honours_the_override(tmp_path, 
     _publish(
         tmp_path,
         "mbb_team_box_before.parquet",
-        lambda *a: FIX / "mbb_team_box_lost_games.parquet",
+        _released("mbb_team_box_lost_games.parquet"),
         calls,
     )
     assert any(c[:2] == ["release", "upload"] for c in calls)
@@ -220,7 +308,7 @@ def test_publish_dataset_uploads_a_good_file_and_honours_the_override(tmp_path, 
     _publish(
         tmp_path,
         "mbb_team_box_lost_games.parquet",
-        lambda *a: FIX / "mbb_team_box_before.parquet",
+        _released("mbb_team_box_before.parquet"),
         calls,
     )
     assert any(c[:2] == ["release", "upload"] for c in calls)

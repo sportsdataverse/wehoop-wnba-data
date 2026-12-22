@@ -191,6 +191,11 @@ def _dataset_files(spec: DatasetSpec, season: int, base: Path) -> list[Path]:
     return files
 
 
+def _built_files(spec: DatasetSpec, season: int, base: Path) -> list[Path]:
+    """What ``io.write_dataset`` wrote for the season, whatever part of it is published."""
+    return sorted(build_io.dataset_dir(spec, base).glob(f"*/{spec.stem}_{season}.*"))
+
+
 def _stamp(tag: str, run: Callable[[list[str]], None], repo: str) -> None:
     """Re-stamp a tag's timestamp / package_function sidecars after an upload.
 
@@ -308,6 +313,8 @@ def publish_dataset(
             base=Path(base),
             league="wnba",
             fetch=published,
+            files=_built_files(spec, season, Path(base)),
+            manifest=build_io.manifest_path(spec, Path(base)),
         )
     count = 0
     for f in files:
@@ -358,7 +365,14 @@ def publish_files(
         for f in files:
             if f.suffix == ".parquet" and remote.get(f.name) != _sha256(f):
                 publish_guard.check(
-                    "schedules", 0, f, tag=tag, repo=repo, base=Path(), league="wnba"
+                    "schedules",
+                    0,
+                    f,
+                    tag=tag,
+                    repo=repo,
+                    base=Path(),
+                    league="wnba",
+                    files=files,
                 )
     count = 0
     for f in files:

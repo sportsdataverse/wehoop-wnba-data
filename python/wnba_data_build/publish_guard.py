@@ -19,6 +19,12 @@ before anything is uploaded, so the daily build, the crosswalk fills and
 - **null ids**: a key id is null on more than 5% of rows and was not on the release;
 - **coverage** (seasons from ``COVERAGE_FROM``): more than 1% (and more than five) of the schedule's
   finals are missing from a box score dataset, or under 95% of the players with minutes have season stats.
+  With no schedule (or player box) in the tree the published one is used; with none there either, which is
+  only the first build of a season, the check says it was skipped.
+
+A refused file doesn't stay in the tree either (:func:`put_back`): the season's files and its manifest row
+go back to the last commit, so nothing built or committed later in the run reads them. The refused files
+are moved to a temporary directory that the log names.
 
 Replayed over every committed version of the 2026 and 2027 files in these four repos up to 2026-12-21,
 the comparison stops green runs such as 2026-10-21 (NBA player crosswalk, 610 to 84 players), 2026-10-30
@@ -42,11 +48,12 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Sequence
 
 import polars as pl
 
@@ -72,6 +79,14 @@ _FREE_GAMES = 2
 #: Finals that may lack a box score whatever the share: ESPN never published 3 of the 198 men's college
 #: games of 2024-11-04, and the season's first build has little else to divide by.
 _FREE_FINALS = 5
+
+#: Release tags are this plus the dataset: the coverage check reads the release when the tree has no copy.
+_TAG_ROOT = {
+    "mbb": "espn_mens_college_basketball_",
+    "nba": "espn_nba_",
+    "wbb": "espn_womens_college_basketball_",
+    "wnba": "espn_wnba_",
+}
 
 _KEY_IDS = ("game_id", "team_id", "athlete_id", "espn_game_id", "espn_team_id", "espn_athlete_id")
 
@@ -172,9 +187,29 @@ def _finals(schedule: Path) -> set[int]:
     )
 
 
-def _game_coverage(new: Path, base: Path, league: str, season: int) -> list[str]:
-    schedule = base / "schedules" / "parquet" / f"{league}_schedule_{season}.parquet"
-    if not schedule.exists():
+Reference = Callable[[str, str], "Path | None"]
+
+
+def _tree_or_release(base: Path, league: str, get: Callable[[str, str], Path | None]) -> Reference:
+    """``(dataset, file name) -> path``: the tree's copy, else the published one, else ``None``."""
+    log = logging.getLogger(f"{league}_data_build")
+
+    def find(dataset: str, name: str) -> Path | None:
+        local = base / dataset / "parquet" / name
+        if local.exists():
+            return local
+        suffix = {"player_box": "player_boxscores"}.get(dataset, dataset)
+        found = get(_TAG_ROOT[league] + suffix, name)
+        if found is None:
+            log.warning("no %s in the tree or on the release: coverage not checked", name)
+        return found
+
+    return find
+
+
+def _game_coverage(new: Path, find: Reference, league: str, season: int) -> list[str]:
+    schedule = find("schedules", f"{league}_schedule_{season}.parquet")
+    if schedule is None:
         return []
     finals = _finals(schedule)
     missing = sorted(finals - _ids(new, "game_id"))
@@ -185,9 +220,9 @@ def _game_coverage(new: Path, base: Path, league: str, season: int) -> list[str]
     ]
 
 
-def _stats_coverage(new: Path, base: Path, season: int) -> list[str]:
-    box = base / "player_box" / "parquet" / f"player_box_{season}.parquet"
-    if not box.exists():
+def _stats_coverage(new: Path, find: Reference, season: int) -> list[str]:
+    box = find("player_box", f"player_box_{season}.parquet")
+    if box is None:
         return []
     played = pl.read_parquet(box, columns=["athlete_id", "game_date", "minutes"]).select(
         pl.col("athlete_id").cast(pl.Int64, strict=False),
@@ -209,16 +244,82 @@ def _stats_coverage(new: Path, base: Path, season: int) -> list[str]:
 
 
 def problems(
-    dataset: str, season: int, new: Path, old: Path | None, *, base: Path, league: str
+    dataset: str,
+    season: int,
+    new: Path,
+    old: Path | None,
+    *,
+    base: Path,
+    league: str,
+    get: Callable[[str, str], Path | None] = lambda tag, name: None,
 ) -> list[str]:
-    """Every reason not to replace ``old`` (``None`` = nothing published yet) with ``new``."""
+    """Every reason not to replace ``old`` (``None`` = nothing published yet) with ``new``.
+
+    ``get(tag, name)`` returns a published file, for a coverage reference the tree lacks.
+    """
+    find = _tree_or_release(base, league, get)
     out = _compare(dataset, new, old) if old is not None else []
     if season >= COVERAGE_FROM:
         if dataset in FULL_COVERAGE:
-            out += _game_coverage(new, base, league, season)
+            out += _game_coverage(new, find, league, season)
         if dataset == "player_season_stats":
-            out += _stats_coverage(new, base, season)
+            out += _stats_coverage(new, find, season)
     return out
+
+
+def _committed(path: Path) -> tuple[bool, bytes | None]:
+    """``(in a git work tree, the file's bytes at HEAD or None when HEAD doesn't have it)``."""
+
+    def git(*args: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(["git", "-C", str(path.parent), *args], capture_output=True)
+
+    if git("rev-parse", "--verify", "HEAD").returncode != 0:
+        return False, None
+    # ls-tree, not the exit code of `git show`: a blob it cannot read is not a new file.
+    if not git("ls-tree", "HEAD", "--", path.name).stdout.strip():
+        return True, None
+    shown = git("show", f"HEAD:./{path.name}")
+    if shown.returncode != 0:
+        raise OSError(f"git show HEAD:{path.name}: {shown.stderr.decode(errors='replace')}")
+    return True, shown.stdout
+
+
+def _season_rows_back(now: bytes, head: bytes, season: int) -> bytes:
+    """The manifest ``now`` with this season's rows as ``head`` has them, other seasons untouched."""
+    key = f"{season},".encode()
+    was = [ln for ln in head.splitlines(keepends=True) if ln.startswith(key)]
+    lines = now.splitlines(keepends=True)
+    lost = [ln for ln in was if ln not in lines]  # an upsert replaced it; an append log keeps it
+    out: list[bytes] = []
+    for ln in lines:
+        if ln.startswith(key) and ln not in was:
+            out += lost
+            lost = []
+        else:
+            out.append(ln)
+    return b"".join(out)
+
+
+def put_back(files: Sequence[Path], season: int, *, manifest: Path | None = None) -> Path | None:
+    """Take refused ``files`` out of the tree; return the directory that now holds them.
+
+    Each file goes back to its last commit, or away when it has none (a new season, a gitignored
+    ``.rds``). ``manifest`` loses only this season's new rows: other seasons of the same run were
+    published. Files outside a git work tree are left alone.
+    """
+    kept: Path | None = None
+    for f in dict.fromkeys(p for p in [*files, *([manifest] if manifest else [])] if p.exists()):
+        in_git, head = _committed(f)
+        if not in_git:
+            continue
+        if f == manifest and head is not None:
+            f.write_bytes(_season_rows_back(f.read_bytes(), head, season))
+            continue
+        kept = kept or Path(tempfile.mkdtemp(prefix="refused_"))
+        shutil.move(f, kept / f.name)
+        if head is not None:
+            f.write_bytes(head)
+    return kept
 
 
 def check(
@@ -231,14 +332,25 @@ def check(
     base: Path,
     league: str,
     fetch: Callable[[str, str, str, Path], Path | None] | None = None,
+    files: Sequence[Path] = (),
+    manifest: Path | None = None,
 ) -> None:
-    """Raise :class:`PublishGuardError` when uploading ``new`` would lose published data."""
+    """Raise :class:`PublishGuardError` when uploading ``new`` would lose published data.
+
+    ``files`` and ``manifest`` are what the build wrote to the tree: a refusal takes them back out
+    (:func:`put_back`).
+    """
     log = logging.getLogger(f"{league}_data_build")
     skip = os.environ.get(SKIP_ENV, "").strip().lower() in {"1", "true", "yes"}
     with tempfile.TemporaryDirectory(prefix="published_", ignore_cleanup_errors=True) as tmp:
         try:
-            old = (fetch or download_published)(tag, new.name, repo, Path(tmp))
-            found = problems(dataset, season, new, old, base=base, league=league)
+            download = fetch or download_published
+
+            def get(tag: str, name: str) -> Path | None:
+                return download(tag, name, repo, Path(tmp))
+
+            old = get(tag, new.name)
+            found = problems(dataset, season, new, old, base=base, league=league, get=get)
         except PublishGuardError as exc:
             found = [str(exc)]
         except Exception as exc:  # noqa: BLE001 - a file it cannot read is one it cannot vouch for
@@ -250,6 +362,14 @@ def check(
     if skip:
         log.warning("%s -- publishing anyway (%s is set)", text, SKIP_ENV)
         return
+    # On its own line and unprefixed, so Actions shows it even where a failed step only warns.
+    print(f"::error ::{text}. Not published.", flush=True)
+    try:
+        kept = put_back(files, season, manifest=manifest)
+        if kept:
+            text += f". The tree is back at its last commit; the refused files are in {kept}"
+    except Exception:  # the refusal below matters more than the clean-up
+        log.exception("%s %s: could not put the tree's files back", dataset, season)
     raise PublishGuardError(
         f"{text}. Not published; the release keeps its current file. "
         f"If the loss is intended, rerun with {SKIP_ENV}=1."

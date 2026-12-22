@@ -97,7 +97,9 @@ the evidence for each number.
 
 - **The loss is intended:** run `daily_wnba.yml` by hand with `skip_publish_guard` ticked, or set
   `SDV_SKIP_PUBLISH_GUARD=1` for a local or droplet run. The findings are then logged instead.
-- **The built file is still committed here** when the upload is refused, so the tree can be ahead of the release.
+- **A refused file doesn't stay in the tree**: the season's files and its manifest row go back to the last
+  commit, so later steps and the commit use the last good version. The log names the temporary directory
+  that holds the refused files.
 - The R rollback path (`-l R`) and the R roster refresh don't go through it.
 - The module, its test and its fixtures are the same in hoopR-mbb-data, hoopR-nba-data, wehoop-wbb-data and
   wehoop-wnba-data: change all four together.
