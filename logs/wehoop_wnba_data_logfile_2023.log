@@ -1,0 +1,18 @@
+From https://github.com/sportsdataverse/wehoop-wnba-data
+ * branch            main       -> FETCH_HEAD
+::group::wnba_data_build percentiles 2023
+2026-12-22 08:45:44 [INFO] wnba_data_build: percentiles 2023: season-level build starting (raw=None via disk)
+2026-12-22 08:45:44 [INFO] wnba_data_build: wrote ../wnba/percentiles/parquet/percentiles_2023.parquet (21.6KB) + - (no tree csv) + percentiles_2023.rds (11.6KB), 99 rows x 27 cols; manifest n/a (not manifested)
+2026-12-22 08:45:44 [INFO] wnba_data_build: percentiles 2023: publish guard ok
+2026-12-22 08:45:44 [INFO] wnba_data_build: uploading percentiles_2023.rds (11.6KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_percentiles
+2026-12-22 08:45:46 [INFO] wnba_data_build: uploaded percentiles_2023.rds -> espn_wnba_percentiles (asset 1/3)
+2026-12-22 08:45:46 [INFO] wnba_data_build: uploading percentiles_2023.csv (34.2KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_percentiles
+2026-12-22 08:45:47 [INFO] wnba_data_build: uploaded percentiles_2023.csv -> espn_wnba_percentiles (asset 2/3)
+2026-12-22 08:45:47 [INFO] wnba_data_build: uploading percentiles_2023.parquet (21.6KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_percentiles
+2026-12-22 08:45:48 [INFO] wnba_data_build: uploaded percentiles_2023.parquet -> espn_wnba_percentiles (asset 3/3)
+2026-12-22 08:45:55 [INFO] wnba_data_build: stamped espn_wnba_percentiles with timestamp.txt, timestamp.json, package_function.txt, package_function.json
+2026-12-22 08:45:55 [INFO] wnba_data_build: percentiles 2023: done -- 99 rows in 11.7s
+2026-12-22 08:45:55 [INFO] wnba_data_build: percentiles 2023: season complete -- 99 rows
+::endgroup::
+season 2023 EXIT=0
+pushed: WNBA Data Update (Start: 2023 End: 2023) (attempt 1)
