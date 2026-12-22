@@ -37,6 +37,11 @@ on:
         description: "Use the python wnba_data_build processor (default). Set false to roll back to the R processor."
         type: boolean
         default: true
+      skip_publish_guard:
+        required: false
+        description: "Publish even if a file lost rows, games, columns or ids the release has (only for a correction meant to remove data)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -58,6 +63,7 @@ jobs:
       R_KEEP_PKG_SOURCE: yes
       START_YEAR: ${{ inputs.start_year }}
       END_YEAR: ${{ inputs.end_year }}
+      SDV_SKIP_PUBLISH_GUARD: ${{ inputs.skip_publish_guard }}
 
     steps:
       # A run queued in the concurrency group would otherwise check out the SHA of

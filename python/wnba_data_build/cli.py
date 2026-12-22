@@ -109,8 +109,9 @@ def _run(argv: list[str] | None) -> int:
                 allow_v3_fallback=a.allow_v3_fallback,
                 allow_failed_games=failed_ok,
             )
-        except BuildError as exc:
-            # stop here: later seasons are not built, and this one was not written
+        except (BuildError, publish.publish_guard.PublishGuardError) as exc:
+            # stop here: later seasons are not built, and this one was not written (or, when the
+            # publish guard refused it, not uploaded)
             log.error("%s", exc)
             return 1
         log.info("%s %s: season complete -- %d rows", a.dataset, season, df.height)
