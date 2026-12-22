@@ -305,28 +305,40 @@ def put_back(files: Sequence[Path], season: int, *, manifest: Path | None = None
 
     Each file goes back to its last commit, or away when it has none (a new season, a gitignored
     ``.rds``). ``manifest`` loses only this season's new rows: other seasons of the same run were
-    published. Files outside a git work tree are left alone.
+    published. Files outside a git work tree are left alone. A file that cannot be put back doesn't
+    stop the others: the error names it at the end.
     """
     kept: Path | None = None
+    stuck: list[str] = []
     for f in dict.fromkeys(p for p in [*files, *([manifest] if manifest else [])] if p.exists()):
-        in_git, head = _committed(f)
-        if not in_git:
-            continue
-        if f == manifest and head is not None:
-            f.write_bytes(_season_rows_back(f.read_bytes(), head, season))
-            continue
-        kept = kept or Path(tempfile.mkdtemp(prefix="refused_"))
-        shutil.copy2(f, kept / f.name)
-        if head is None:
-            f.unlink()
-            continue
-        # Swapped in whole: a half-written or missing file here would be committed by the daily run.
-        tmp = f.with_name(f"{f.name}.{os.getpid()}.tmp")
         try:
-            tmp.write_bytes(head)
-            os.replace(tmp, f)
-        finally:
-            tmp.unlink(missing_ok=True)
+            in_git, back = _committed(f)
+            if not in_git:
+                continue
+            if f == manifest:
+                rows = _season_rows_back(f.read_bytes(), back or b"", season)
+                # A new manifest left with its header alone held only this season.
+                back = rows if back is not None or rows.count(b"\n") > 1 else None
+            else:
+                try:
+                    kept = kept or Path(tempfile.mkdtemp(prefix="refused_"))
+                    shutil.copy2(f, kept / f.name)
+                except OSError as exc:  # the copy is for reading later; the tree matters more
+                    print(f"::warning ::no copy kept of the refused {f.name}: {exc}", flush=True)
+            if back is None:
+                f.unlink()
+                continue
+            # Swapped in whole: a half-written or missing file here would be committed by the daily run.
+            tmp = f.with_name(f"{f.name}.{os.getpid()}.tmp")
+            try:
+                tmp.write_bytes(back)
+                os.replace(tmp, f)
+            finally:
+                tmp.unlink(missing_ok=True)
+        except OSError as exc:
+            stuck.append(f"{f} ({exc})")
+    if stuck:
+        raise OSError(f"still in the tree, do not commit: {'; '.join(stuck)}")
     return kept
 
 
@@ -376,7 +388,8 @@ def check(
         kept = put_back(files, season, manifest=manifest)
         if kept:
             text += f". The tree is back at its last commit; the refused files are in {kept}"
-    except Exception:  # the refusal below matters more than the clean-up
+    except Exception as exc:  # the refusal below matters more than the clean-up
+        print(f"::error ::{dataset} {season}: refused files {exc}", flush=True)
         log.exception("%s %s: could not put the tree's files back", dataset, season)
     raise PublishGuardError(
         f"{text}. Not published; the release keeps its current file. "
