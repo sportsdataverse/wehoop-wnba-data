@@ -363,7 +363,9 @@ class _Proc:
 
 
 @pytest.mark.parametrize(
-    "stderr", ["no assets match the file pattern", "release not found"], ids=["asset", "tag"]
+    "stderr",
+    ["no assets match the file pattern", "no assets to download", "release not found"],
+    ids=["asset", "empty_release", "tag"],
 )
 def test_nothing_published_yet_is_not_an_error(tmp_path, monkeypatch, stderr):
     monkeypatch.setattr(publish_guard.subprocess, "run", lambda *a, **k: _Proc(1, stderr))
