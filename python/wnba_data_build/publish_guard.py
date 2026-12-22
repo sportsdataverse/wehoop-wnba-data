@@ -316,9 +316,17 @@ def put_back(files: Sequence[Path], season: int, *, manifest: Path | None = None
             f.write_bytes(_season_rows_back(f.read_bytes(), head, season))
             continue
         kept = kept or Path(tempfile.mkdtemp(prefix="refused_"))
-        shutil.move(f, kept / f.name)
-        if head is not None:
-            f.write_bytes(head)
+        shutil.copy2(f, kept / f.name)
+        if head is None:
+            f.unlink()
+            continue
+        # Swapped in whole: a half-written or missing file here would be committed by the daily run.
+        tmp = f.with_name(f"{f.name}.{os.getpid()}.tmp")
+        try:
+            tmp.write_bytes(head)
+            os.replace(tmp, f)
+        finally:
+            tmp.unlink(missing_ok=True)
     return kept
 
 
