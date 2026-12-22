@@ -8,9 +8,9 @@ The 1st to 99th percentile of team-game rates in a season, one row per percentil
 | **Release tag** | [`espn_wnba_percentiles`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_percentiles) |
 | **File stem** | `percentiles_{season}.{parquet,csv,rds}` |
 | **Seasons built** | — |
-| **Last published** | — (newest release asset) |
-| **Tag created** | — |
-| **Release assets** | — |
+| **Last published** | 2026-12-22 (newest release asset) |
+| **Tag created** | 2026-12-22 |
+| **Release assets** | 73 |
 
 ## Load it
 

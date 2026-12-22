@@ -8,7 +8,7 @@ ESPN's roster endpoint only answers with today's roster. A season captured while
 | **Release tag** | [`espn_wnba_rosters`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_rosters) |
 | **File stem** | `rosters_{season}.{parquet,csv,rds}` |
 | **Seasons built** | 2024–2026 (3 seasons) |
-| **Last published** | 2026-12-13 (newest release asset) |
+| **Last published** | 2026-12-22 (newest release asset) |
 | **Tag created** | 2026-05-11 |
 | **Release assets** | 14 |
 
@@ -78,8 +78,10 @@ ESPN's roster endpoint only answers with today's roster. A season captured while
 |---:|---:|---|
 | 2024 | 166 | 2026-05-12 00:55:34 UTC |
 | 2024 | 166 | 2026-05-12 01:23:16 UTC |
+| 2024 | 171 | 2026-12-22 05:29:04 UTC |
 | 2025 | 181 | 2026-05-12 01:15:33 UTC |
 | 2025 | 181 | 2026-05-12 01:27:45 UTC |
+| 2025 | 212 | 2026-12-22 05:29:19 UTC |
 | 2026 | 208 | 2026-05-11 23:18:34 UTC |
 | 2026 | 208 | 2026-05-11 23:46:11 UTC |
 | 2026 | 208 | 2026-05-12 00:35:39 UTC |
@@ -426,3 +428,4 @@ ESPN's roster endpoint only answers with today's roster. A season captured while
 | 2026 | 221 | 2026-12-13 20:56:42 UTC |
 | 2026 | 221 | 2026-12-13 22:29:26 UTC |
 | 2026 | 221 | 2026-12-15 03:03:21 UTC |
+| 2026 | 221 | 2026-12-20 11:41:22 UTC |
