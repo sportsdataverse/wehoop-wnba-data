@@ -381,6 +381,10 @@ class MissingInputError(RuntimeError):
     """A season cannot be built because a dataset it is built from is not under ``base``."""
 
 
+class StaleInputError(MissingInputError):
+    """That dataset is under ``base``, but from an earlier build that lacks games the season has now."""
+
+
 #: The All-Star sides as ESPN names them: "EAST" and "WEST", or "Team Stewart", "Team USA", ...
 #: Matched by name because their ids run through the franchises' range.
 _ALL_STAR_SIDE = r"(?i)^(east|west|team .+)$"
@@ -399,15 +403,18 @@ def _read_rosters(season: int, raw_root: Path) -> dict[int, dict]:
 
 
 def _own_rosters(rosters: dict[int, dict], season: int) -> dict[int, dict]:
-    """The payloads as given, or none when most were captured in a later season.
+    """The payloads that describe the season itself, or none when most were captured in a later one.
 
     ESPN does not move every team on at once (17 of the 699 men's college pages filed under 2025 still
-    say 2025, the rest 2026), so one page that moved early must not discard the season's.
+    say 2025, the rest 2026). A page that moved early is left out: its players are next season's.
     """
-    if sum(_captured_after(p, season) for p in rosters.values()) * 2 > len(rosters):
+    late = sorted(tid for tid, page in rosters.items() if _captured_after(page, season))
+    if len(late) * 2 > len(rosters):
         log.info("team_rosters %s: captured in a later season, not used", season)
         return {}
-    return rosters
+    if late:
+        log.warning("team_rosters %s: teams %s show a later season, left out", season, late)
+    return {tid: page for tid, page in rosters.items() if tid not in late}
 
 
 def _season_parquet(base: Path, dataset: str, stem: str, season: int) -> pl.DataFrame:
@@ -447,14 +454,14 @@ def _dated_games(games: pl.DataFrame, box: pl.DataFrame, season: int) -> pl.Data
     """One row per ``game_rosters`` game with its date from the box scores, ordered by id.
 
     A game without a box score takes the date of the id before it: they are nearly all from before 2014,
-    when ESPN's ids counted up by day. In every published season at most one box score has no roster
-    page, so more than that means ``game_rosters`` is left from an earlier build.
+    when ESPN's ids mostly ran in date order. Every box score published from 2002 to 2026 has a roster
+    page, so a file that lacks more than a stray one is left from an earlier build.
     """
     dates = box.select(pl.col("game_id").cast(pl.Int64), "game_date").unique("game_id")
     ids = games.select(pl.col("game_id").cast(pl.Int64)).unique()
     absent = dates.join(ids, on="game_id", how="anti").height
     if absent > max(1, 0.01 * dates.height):
-        raise MissingInputError(
+        raise StaleInputError(
             f"rosters {season}: game_rosters lacks {absent} of the {dates.height} games in player_box; "
             "rebuild game_rosters first"
         )
@@ -564,24 +571,35 @@ def _rosters_from_games(season: int, base: Path) -> pl.DataFrame:
 
 
 def rosters_builder(season: int, *, raw_root: Path, base: Path) -> pl.DataFrame:
-    """The season's rosters: the captured team pages, or the game rosters when those are not the season's."""
+    """The season's rosters: the captured team pages, and the game rosters for what those lack.
+
+    The game rosters stand in for a whole season captured later, or for the few teams ESPN had already
+    moved on to the next season when the rest were captured.
+    """
     from sportsdataverse.wnba import helper_wnba_rosters
 
     captured = _read_rosters(season, raw_root)
     own = _own_rosters(captured, season)
+    frame = pl.DataFrame()
     if own:
-        return _season_concat(
+        frame = _season_concat(
             _per_entity_frames(
                 "team_rosters", season, raw_root, helper_wnba_rosters, "team_id", own
             )
         )
+        if len(own) == len(captured):
+            return frame
     try:
-        return _rosters_from_games(season, base)
+        games = _rosters_from_games(season, base)
     except MissingInputError as exc:
-        if captured:
-            raise  # the season has rosters to publish, and they would be another season's
+        if captured or isinstance(exc, StaleInputError):
+            raise  # the season has rosters to publish, and they would be another season's or cut short
         log.warning("%s", exc)
         return pl.DataFrame()
+    if not own:
+        return games
+    moved_on = games.filter(pl.col("team_id").is_in(list(captured.keys() - own.keys())))
+    return pl.concat([frame, moved_on], how="diagonal_relaxed")
 
 
 def rosters_source(rosters: pl.DataFrame) -> str | None:

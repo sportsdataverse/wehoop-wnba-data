@@ -120,7 +120,9 @@ as the daily script does:
   `skip_publish_guard` / `SDV_SKIP_PUBLISH_GUARD=1`.
 - ESPN's game rosters for 250521017 and 250717003 (2005) also list 22 players of earlier squads. `_drop_misfiled` leaves
   out three or more players a team lists only in the same one game without a minute played.
-- The R script (`espn_wnba_04`) can't build from the game rosters: it publishes nothing for such a season.
+- When only a few teams' captures are from a later season, those teams come from the game rosters and the rest from
+  their captures. The build fails (exit 1) when the three files are missing or `game_rosters` is older than `player_box`.
+- The R script (`espn_wnba_04`) can't build from the game rosters: with even one such capture it publishes nothing.
 
 ## Generated docs
 
