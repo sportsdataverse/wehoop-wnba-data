@@ -271,6 +271,49 @@ def test_a_first_season_refused_leaves_nothing(tmp_path):
     assert not f.exists()
 
 
+def test_a_new_manifest_keeps_the_seasons_that_were_published(tmp_path):
+    """A range build into a fresh directory: git has no manifest yet to go back to."""
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "empty")
+    manifest = tmp_path / "team_box_in_data_repo.csv"
+    manifest.write_text("season,row_count\n2026,2452\n2027,2092\n")
+    publish_guard.put_back([], 2027, manifest=manifest)
+    assert manifest.read_text() == "season,row_count\n2026,2452\n"
+    publish_guard.put_back([], 2026, manifest=manifest)
+    assert not manifest.exists()
+
+
+def test_a_file_that_cannot_be_copied_or_restored_does_not_stop_the_others(
+    tmp_path, monkeypatch, capsys
+):
+    a, b = tmp_path / "a_2027.parquet", tmp_path / "b_2027.parquet"
+    for f in (a, b):
+        f.write_bytes(b"good")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", a.name, b.name)
+    _git(tmp_path, "commit", "-qm", "good")
+    for f in (a, b):
+        f.write_bytes(b"refused")
+
+    def full(*_, **__):
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as m:
+        m.setattr(publish_guard.shutil, "copy2", full)
+        shutil.rmtree(publish_guard.put_back([a, b], 2027))
+    assert (a.read_bytes(), b.read_bytes()) == (b"good", b"good")
+    assert "::warning ::no copy kept of the refused a_2027.parquet" in capsys.readouterr().out
+
+    for f in (a, b):
+        f.write_bytes(b"refused")
+    swap = publish_guard.os.replace
+    monkeypatch.setattr(publish_guard.os, "replace", lambda s, d: full() if d == a else swap(s, d))
+    with pytest.raises(OSError, match=r"do not commit: .*a_2027\.parquet") as exc:
+        publish_guard.put_back([a, b], 2027)
+    assert b.read_bytes() == b"good" and b.name not in str(exc.value)
+    assert not list(tmp_path.glob("*.tmp"))
+
+
 def test_coverage_reads_the_release_when_the_tree_has_no_schedule(tmp_path, caplog):
     new, asked = FIX / "mbb_team_box_lost_games.parquet", []
 

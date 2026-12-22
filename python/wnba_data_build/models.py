@@ -426,6 +426,7 @@ class Rosters(WnbaDataset):
     status_id: Optional[str] = None
     status_name: Optional[str] = None
     status_type: Optional[str] = None
+    roster_source: Optional[str] = None
 
 
 class PlayerSeasonStats(WnbaDataset):

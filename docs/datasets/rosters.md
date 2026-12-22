@@ -1,6 +1,6 @@
 # `rosters`
 
-ESPN's roster endpoint only answers with today's roster. A season captured while it was current holds that roster. An earlier season is built from its game rosters: one row per team and player listed for at least one game, so a traded player has a row per team, and the All-Star sides are left out. There `age`, `experience_years` and the `status_*` columns are null, because ESPN only knows today's values.
+ESPN's roster endpoint only answers with today's roster. A season captured while it was current holds that roster. An earlier season is built from its game rosters: one row per team and player listed for at least one game, so a traded player has a row per team, and the All-Star sides are left out. There `age`, `experience_years` and the `status_*` columns are null, because ESPN only knows today's values. `roster_source` says which one a row is: `espn_team_page`, or `derived_from_box_scores` for a season built this way (the 2024 to 2026 files were published before the column existed; 2024 and 2025 are derived, 2026 is ESPN's). From 2002 to 2023 the derived rosters hold 3,581 of the 3,585 player-seasons with minutes in the WNBA's own game logs. ESPN's box scores lack the other four: Dawn Staley and Monique Ambers in 2002, Sherill Baker and Britany Miller in 2009. A player who was on a team all season without being listed for a game is missing too.
 
 | | |
 |---|---|
@@ -70,6 +70,7 @@ ESPN's roster endpoint only answers with today's roster. A season captured while
 | `status_id` | String | ESPN game-status id. |
 | `status_name` | String |  |
 | `status_type` | String |  |
+| `roster_source` | String | Where the row comes from; `espn_team_page` (ESPN's own roster) or `derived_from_box_scores` (worked out from that season's box scores). |
 
 ## Coverage
 

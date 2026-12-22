@@ -113,6 +113,8 @@ under `wnba/`; `player_season_stats` ignores them too, for the player's team. An
 as the daily script does:
 `uv run python -m wnba_data_build --dataset rosters -s 2002 -e 2025 --base ../wnba --raw-root <raw checkout or URL>`.
 
+- `roster_source` marks each row: `derived_from_box_scores` when built this way, `espn_team_page` when captured. The files published
+  before it (2024 to 2026) lack it, and the R script (the weekly refresh) adds it from 2027 on so 2026 stays as it is.
 - A season with only later captures fails (exit 1) when one of those three files is missing, so the daily order
   builds `rosters` after `game_rosters`.
 - `age`, `experience_years` and the `status_*` columns are null in a season built this way. The published 2024 and

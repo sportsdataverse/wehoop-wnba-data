@@ -49,6 +49,8 @@ SC_PENDING = {
     for dataset, cols in second_chance_columns().items()
     for c in cols
 }
+#: Added after the fixture; test_season_rosters.py checks a build has it.
+SC_PENDING |= {"rosters: missing column 'roster_source'"}
 
 
 @pytest.mark.parametrize("dataset", sorted(FIXTURE_OF))

@@ -123,6 +123,8 @@ parse_one_team <- function(season, team_id, raw) {
   if (length(flat) == 0) return(NULL)
 
   team_meta <- raw[["team"]] %||% list()
+  # NULL adds no column: the weekly refresh must not change the seasons published before the label
+  label <- if (season >= 2027) "espn_team_page"
 
   tibble::tibble(
     season = season,
@@ -203,7 +205,8 @@ parse_one_team <- function(season, team_id, raw) {
     }),
     status_id = purrr::map_chr(flat, ~ safe_chr(.x[["status"]][["id"]])),
     status_name = purrr::map_chr(flat, ~ safe_chr(.x[["status"]][["name"]])),
-    status_type = purrr::map_chr(flat, ~ safe_chr(.x[["status"]][["type"]]))
+    status_type = purrr::map_chr(flat, ~ safe_chr(.x[["status"]][["type"]])),
+    roster_source = label
   )
 }
 
