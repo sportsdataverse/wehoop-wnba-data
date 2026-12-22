@@ -596,10 +596,10 @@ def rosters_builder(season: int, *, raw_root: Path, base: Path) -> pl.DataFrame:
             raise  # the season has rosters to publish, and they would be another season's or cut short
         log.warning("%s", exc)
         return pl.DataFrame()
-    if not own:
+    if frame.is_empty():
         return games
-    moved_on = games.filter(pl.col("team_id").is_in(list(captured.keys() - own.keys())))
-    return pl.concat([frame, moved_on], how="diagonal_relaxed")
+    lacking = games.filter(~pl.col("team_id").is_in(frame["team_id"].unique().to_list()))
+    return pl.concat([frame, lacking], how="diagonal_relaxed")
 
 
 def rosters_source(rosters: pl.DataFrame) -> str | None:

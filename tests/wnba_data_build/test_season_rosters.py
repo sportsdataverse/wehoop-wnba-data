@@ -207,6 +207,16 @@ def test_a_team_that_moved_on_early_comes_from_the_games(tmp_path):
     assert built.height == captured.filter(dallas).height + games.filter(indiana).height
 
 
+def test_a_team_without_a_page_comes_from_the_games(tmp_path):
+    """Golden State (129689) played in 2025 and has no page; Indiana's page already says 2026."""
+    raw = _captures(tmp_path, 2025, {3: 2025, 5: 2026})
+    built = reshapers.rosters_builder(2025, raw_root=raw, base=BASE)
+    games = reshapers._rosters_from_games(2025, BASE)
+    assert built["team_id"].unique().sort().to_list() == [3, 5, 129689]
+    rest = pl.col("team_id") != 3
+    assert built.filter(rest).equals(games.filter(rest))
+
+
 def test_a_team_that_moved_on_early_fails_without_the_games(tmp_path):
     """Leaving its old roster published is better than publishing the season without the team."""
     raw = _captures(tmp_path, 2026, {3: 2026, 5: 2027})
