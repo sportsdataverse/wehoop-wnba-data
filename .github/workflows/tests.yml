@@ -31,6 +31,7 @@ jobs:
             python
             tests
             scripts
+            ops
             R
             pyproject.toml
             uv.lock
@@ -79,6 +80,6 @@ jobs:
         # scripts/ is bash-only by convention; the scrape/build entry points are
         # not otherwise exercised by CI.
         run: |
-          for f in scripts/*.sh; do
+          for f in scripts/*.sh ops/*.sh; do
             bash -n "$f" || exit 1
           done

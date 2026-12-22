@@ -37,7 +37,8 @@ One-time bootstraps live in `ops/init/` (run from the repo root):
 `GITHUB_PAT` is required for uploads (CI injects `secrets.SDV_GH_TOKEN`).
 
 **Every `R/espn_wnba_*_creation.R` stage publishes to the LIVE release when it
-runs — there is no dry-run flag.** Running one locally to inspect its output
+runs — there is no dry-run flag.** (Stages 01–03 publish, and write the tree, only
+with `SDV_R_UPLOAD_PBP=1`; `ops/output_parity.sh` sets it behind the wrapper below.) Running one locally to inspect its output
 overwrites production; that is how the 2025 pbp/shots/team_box assets were
 overwritten on 2026-08-07. Blanking `GITHUB_PAT` is not a workaround (the save
 is wrapped in `insistently(pause_min = 60, max_times = 10)`, so it retries for

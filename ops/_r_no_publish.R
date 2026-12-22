@@ -1,8 +1,9 @@
 # Run one R creation stage with publishing made IMPOSSIBLE.
 #
 # The espn_wnba_*_creation.R stages call
-# `sportsdataversedata::sportsdataverse_save()` unconditionally -- there is no
-# dry-run flag -- so simply running one against a machine with credentials
+# `sportsdataversedata::sportsdataverse_save()`. Stages 04+ do so unconditionally;
+# 01-03 do when SDV_R_UPLOAD_PBP=1, which ops/output_parity.sh sets because the same
+# switch turns on their local writes. So running one against a machine with credentials
 # publishes to the live sportsdataverse-data release. That is how the 2025
 # pbp/shots/team_box assets were overwritten on 2026-08-07.
 #
