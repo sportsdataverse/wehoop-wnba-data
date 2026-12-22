@@ -1,11 +1,18 @@
 From https://github.com/sportsdataverse/wehoop-wnba-data
  * branch            main       -> FETCH_HEAD
 ::group::wnba_data_build percentiles 2012
-2026-12-22 08:28:20 [INFO] wnba_data_build: percentiles 2012: season-level build starting (raw=None via disk)
-2026-12-22 08:28:20 [INFO] wnba_data_build: wrote ../wnba/percentiles/parquet/percentiles_2012.parquet (21.5KB) + - (no tree csv) + percentiles_2012.rds (11.6KB), 99 rows x 27 cols; manifest n/a (not manifested)
-::error ::percentiles 2012: could not read the published espn_wnba_percentiles/percentiles_2012.parquet to compare with: no assets to download. Not published.
-2026-12-22 08:28:46 [ERROR] wnba_data_build: percentiles 2012: could not read the published espn_wnba_percentiles/percentiles_2012.parquet to compare with: no assets to download. The tree is back at its last commit; the refused files are in /tmp/refused_5grfkozi. Not published; the release keeps its current file. If the loss is intended, rerun with SDV_SKIP_PUBLISH_GUARD=1.
-::warning ::wnba_data_build percentiles for season 2012 exited with code 1 (derived dataset; non-fatal in the daily run)
+2026-12-22 08:42:47 [INFO] wnba_data_build: percentiles 2012: season-level build starting (raw=None via disk)
+2026-12-22 08:42:48 [INFO] wnba_data_build: wrote ../wnba/percentiles/parquet/percentiles_2012.parquet (21.5KB) + - (no tree csv) + percentiles_2012.rds (11.6KB), 99 rows x 27 cols; manifest n/a (not manifested)
+2026-12-22 08:42:48 [INFO] wnba_data_build: percentiles 2012: publish guard ok
+2026-12-22 08:42:48 [INFO] wnba_data_build: uploading percentiles_2012.rds (11.6KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_percentiles
+2026-12-22 08:42:49 [INFO] wnba_data_build: uploaded percentiles_2012.rds -> espn_wnba_percentiles (asset 1/3)
+2026-12-22 08:42:49 [INFO] wnba_data_build: uploading percentiles_2012.csv (34.4KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_percentiles
+2026-12-22 08:42:51 [INFO] wnba_data_build: uploaded percentiles_2012.csv -> espn_wnba_percentiles (asset 2/3)
+2026-12-22 08:42:51 [INFO] wnba_data_build: uploading percentiles_2012.parquet (21.5KB) -> sportsdataverse/sportsdataverse-data:espn_wnba_percentiles
+2026-12-22 08:42:52 [INFO] wnba_data_build: uploaded percentiles_2012.parquet -> espn_wnba_percentiles (asset 3/3)
+2026-12-22 08:42:59 [INFO] wnba_data_build: stamped espn_wnba_percentiles with timestamp.txt, timestamp.json, package_function.txt, package_function.json
+2026-12-22 08:42:59 [INFO] wnba_data_build: percentiles 2012: done -- 99 rows in 11.5s
+2026-12-22 08:42:59 [INFO] wnba_data_build: percentiles 2012: season complete -- 99 rows
 ::endgroup::
-season 2012 EXIT=1
-nothing to commit for: WNBA Data Update (Start: 2012 End: 2012)
+season 2012 EXIT=0
+pushed: WNBA Data Update (Start: 2012 End: 2012) (attempt 1)
