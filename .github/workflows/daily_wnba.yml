@@ -142,7 +142,7 @@ jobs:
           SDV_R_UPLOAD_PBP: ${{ vars.SDV_R_UPLOAD_PBP }}
           # The daily run builds and publishes the derived dataset too, unless this repo variable is "0"
           # (owner, 2026-12-22: "Every day from now on").
-          SDV_PUBLISH_DERIVED: ${{ vars.SDV_PUBLISH_DERIVED || '1' }}
+          SDV_PUBLISH_DERIVED: ${{ (vars.SDV_PUBLISH_DERIVED || '1') != '0' && '1' || '0' }}
           # Opt-in escape, empty by default: ESPN game ids (comma separated) the Python build may leave out
           # when their raw payload is permanently unreadable (python/wnba_data_build/cli.py).
           WEHOOP_WNBA_ALLOW_FAILED_GAMES: ${{ vars.WEHOOP_WNBA_ALLOW_FAILED_GAMES }}
