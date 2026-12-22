@@ -1,0 +1,11 @@
+From https://github.com/sportsdataverse/wehoop-wnba-data
+ * branch            main       -> FETCH_HEAD
+::group::wnba_data_build percentiles 2007
+2026-12-22 08:25:51 [INFO] wnba_data_build: percentiles 2007: season-level build starting (raw=None via disk)
+2026-12-22 08:25:51 [INFO] wnba_data_build: wrote ../wnba/percentiles/parquet/percentiles_2007.parquet (21.7KB) + - (no tree csv) + percentiles_2007.rds (11.7KB), 99 rows x 27 cols; manifest n/a (not manifested)
+::error ::percentiles 2007: could not read the published espn_wnba_percentiles/percentiles_2007.parquet to compare with: no assets to download. Not published.
+2026-12-22 08:26:17 [ERROR] wnba_data_build: percentiles 2007: could not read the published espn_wnba_percentiles/percentiles_2007.parquet to compare with: no assets to download. The tree is back at its last commit; the refused files are in /tmp/refused_wsbbh596. Not published; the release keeps its current file. If the loss is intended, rerun with SDV_SKIP_PUBLISH_GUARD=1.
+::warning ::wnba_data_build percentiles for season 2007 exited with code 1 (derived dataset; non-fatal in the daily run)
+::endgroup::
+season 2007 EXIT=1
+nothing to commit for: WNBA Data Update (Start: 2007 End: 2007)
