@@ -31,6 +31,13 @@ def test_known_gap_is_excused(monkeypatch):
     assert publish.missing_interior_seasons(spec, names) == [2005]
 
 
+def test_a_derived_release_is_checked_from_its_first_season():
+    """A backfill that starts late leaves a hole at the front, which the files alone cannot show."""
+    spec = REGISTRY["percentiles"]
+    names = [f"{spec.stem}_{s}.parquet" for s in (2006, 2007, 2009)]
+    assert publish.missing_interior_seasons(spec, names) == [2004, 2005, 2008]
+
+
 def test_check_raises_on_a_hole():
     with pytest.raises(publish.SeasonGapError, match=r"\[2020\]"):
         publish.check_release_contiguous(SPEC, lister=lambda tag, repo: _assets(2019, 2021))

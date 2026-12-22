@@ -695,6 +695,41 @@ class PlayerCrosswalk(WnbaDataset):
     match_keys: Optional[str] = None
 
 
+class Percentiles(WnbaDataset):
+    """Released as ``espn_wnba_percentiles`` / ``percentiles_{season}``.
+
+    ``sportsdataverse.analytics.basketball_percentiles.PERCENTILES_SCHEMA``.
+    """
+
+    pctile: Optional[float] = None
+    pts: Optional[float] = None
+    possessions: Optional[float] = None
+    pace: Optional[float] = None
+    off_rtg: Optional[float] = None
+    net_rtg: Optional[float] = None
+    efg_pct: Optional[float] = None
+    ts_pct: Optional[float] = None
+    fg_pct: Optional[float] = None
+    fg2_pct: Optional[float] = None
+    fg3_pct: Optional[float] = None
+    ft_pct: Optional[float] = None
+    fg3a_rate: Optional[float] = None
+    ft_rate: Optional[float] = None
+    tov_pct: Optional[float] = None
+    orb_pct: Optional[float] = None
+    drb_pct: Optional[float] = None
+    ast_pct: Optional[float] = None
+    stl_pct: Optional[float] = None
+    blk_pct: Optional[float] = None
+    reb: Optional[float] = None
+    ast: Optional[float] = None
+    stl: Optional[float] = None
+    blk: Optional[float] = None
+    tov: Optional[float] = None
+    season: Optional[int] = None
+    team_games: Optional[int] = None
+
+
 #: dataset key (``config.REGISTRY``) -> model.
 MODELS: dict[str, type[WnbaDataset]] = {
     "pbp": Pbp,
@@ -713,6 +748,7 @@ MODELS: dict[str, type[WnbaDataset]] = {
     "team_crosswalk": TeamCrosswalk,
     "schedule_crosswalk": ScheduleCrosswalk,
     "player_crosswalk": PlayerCrosswalk,
+    "percentiles": Percentiles,
 }
 
 

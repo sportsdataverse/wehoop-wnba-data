@@ -37,6 +37,11 @@ on:
         description: "Use the python wnba_data_build processor (default). Set false to roll back to the R processor."
         type: boolean
         default: true
+      derived_only:
+        required: false
+        description: "Build and PUBLISH only percentiles for these seasons, from the committed tree"
+        type: boolean
+        default: false
       skip_publish_guard:
         required: false
         description: "Publish even if a file lost rows, games, columns or ids the release has (only for a correction meant to remove data)"
@@ -135,6 +140,8 @@ jobs:
           # SDV_R_UPLOAD_PBP: off unless "1", the R rollback's pbp + shots uploads (R/espn_wnba_01_pbp_creation.R).
           SDV_PBP_EVENT_ORDER: ${{ vars.SDV_PBP_EVENT_ORDER }}
           SDV_R_UPLOAD_PBP: ${{ vars.SDV_R_UPLOAD_PBP }}
+          # The daily run builds and publishes the derived dataset only when this repo variable is "1".
+          SDV_PUBLISH_DERIVED: ${{ vars.SDV_PUBLISH_DERIVED }}
           # Opt-in escape, empty by default: ESPN game ids (comma separated) the Python build may leave out
           # when their raw payload is permanently unreadable (python/wnba_data_build/cli.py).
           WEHOOP_WNBA_ALLOW_FAILED_GAMES: ${{ vars.WEHOOP_WNBA_ALLOW_FAILED_GAMES }}
@@ -146,7 +153,9 @@ jobs:
           # exactly this purpose, so the two paths cannot drift in season
           # handling, logging or the load-bearing commit format.
           # Cron / repository_dispatch pass no inputs, so they take the python path.
-          if [ "${{ inputs.use_python_build }}" = "false" ]; then
+          if [ "${{ inputs.derived_only }}" = "true" ]; then
+            bash scripts/daily_wnba_data_processor.sh -s ${{ env.START_YEAR }} -e ${{ env.END_YEAR }} -l derived
+          elif [ "${{ inputs.use_python_build }}" = "false" ]; then
             bash scripts/daily_wnba_data_processor.sh -s ${{ env.START_YEAR }} -e ${{ env.END_YEAR }} -l R
           else
             bash scripts/daily_wnba_data_processor.sh -s ${{ env.START_YEAR }} -e ${{ env.END_YEAR }} -l python

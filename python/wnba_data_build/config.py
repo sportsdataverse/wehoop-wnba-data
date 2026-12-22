@@ -214,7 +214,20 @@ REGISTRY: dict[str, DatasetSpec] = {
         rds_type="WNBA player crosswalk (ESPN / WNBA Stats / Fox)",
         sdv_type="player crosswalk data",
     ),
+    # Derived dataset (ACC-2026-0365), sdv-py's contract shared by the four basketball leagues
+    # (`sportsdataverse.analytics.basketball_percentiles`), built from this repo's own tree.
+    "percentiles": DatasetSpec(
+        "percentiles",
+        "percentiles",
+        _T + "percentiles",
+        "percentiles",
+        write_tree_csv=False,
+    ),
 }
+
+#: First season each derived dataset is built for; ``build_season`` refuses an earlier one.
+#: ESPN has box scores for 197 of the 255 games of 2003 and at least nine in ten from 2004 on.
+FIRST_SEASON: dict[str, int] = {"percentiles": 2004}
 
 
 # --- release sidecar metadata -------------------------------------------------
@@ -233,6 +246,7 @@ PKG_FUNCTION: dict[str, str] = {
     "espn_wnba_game_rosters": "wehoop::load_wnba_game_rosters()",
     "espn_wnba_officials": "wehoop::load_wnba_officials()",
     "espn_wnba_pbp": "wehoop::load_wnba_pbp()",
+    "espn_wnba_percentiles": "sportsdataverse.wnba.load_wnba_percentiles()",
     "espn_wnba_player_boxscores": "wehoop::load_wnba_player_box()",
     "espn_wnba_player_core": "sportsdataverse.wnba.load_wnba_player_core()",
     "espn_wnba_player_season_stats": "wehoop::load_wnba_player_stats()",

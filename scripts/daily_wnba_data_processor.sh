@@ -13,7 +13,9 @@
 # `-l R` is the rollback path over espn_wnba_01..10 (design D20/D21); it used
 # to live in a separate daily_wnba_R_processor.sh, now a deprecation shim.
 #
-# Usage: bash scripts/daily_wnba_data_processor.sh -s 2025 -e 2025 [-l python|R]
+# `-l derived` builds and PUBLISHES only percentiles, from the committed tree (past seasons).
+#
+# Usage: bash scripts/daily_wnba_data_processor.sh -s 2025 -e 2025 [-l python|R|derived]
 set -uo pipefail
 
 # -l selects the language for the raw-derived datasets. Python is the
@@ -28,19 +30,21 @@ while getopts s:e:l: flag; do
     s) START_YEAR=${OPTARG};;
     e) END_YEAR=${OPTARG};;
     l) LANG_MODE=${OPTARG};;
-    *) echo "usage: $0 -s <start> [-e <end>] [-l python|R]" >&2; exit 2;;
+    *) echo "usage: $0 -s <start> [-e <end>] [-l python|R|derived]" >&2; exit 2;;
   esac
 done
 START_YEAR=${START_YEAR:-}
 END_YEAR=${END_YEAR:-$START_YEAR}
 LANG_MODE=${LANG_MODE:-python}
 if [ -z "$START_YEAR" ]; then
-  echo "usage: $0 -s <start_year> [-e <end_year>] [-l python|R]" >&2
+  echo "usage: $0 -s <start_year> [-e <end_year>] [-l python|R|derived]" >&2
   exit 1
 fi
 case "$LANG_MODE" in
   python|R) ;;
-  *) echo "::error ::unknown -l '$LANG_MODE' (expected python or R)" >&2; exit 2;;
+  # Somebody asked for it by name, so it builds whatever SDV_PUBLISH_DERIVED says.
+  derived) SDV_PUBLISH_DERIVED=1;;
+  *) echo "::error ::unknown -l '$LANG_MODE' (expected python, R or derived)" >&2; exit 2;;
 esac
 
 # The raw repo can't be checked out in CI -- read it over HTTP like the R
@@ -85,6 +89,18 @@ R_DATASETS=(
   R/espn_wnba_09_game_rosters_creation.R
   R/espn_wnba_10_officials_creation.R
 )
+
+# Derived dataset (ACC-2026-0365) and what it reads out of THIS run's tree. Off in the daily run
+# until the repo variable SDV_PUBLISH_DERIVED is "1".
+PY_DERIVED="percentiles"
+declare -A DERIVED_DEPENDS_ON=(
+  [percentiles]="team_box schedules"
+)
+# First season (wnba_data_build.config.FIRST_SEASON): an older one is not a failure.
+declare -A DERIVED_FIRST_SEASON=(
+  [percentiles]=2004
+)
+[ "$LANG_MODE" = "derived" ] && { PY_DATASETS=""; PY_CROSSWALKS=""; }
 
 mkdir -p logs
 ANY_FAILED=0
@@ -146,11 +162,15 @@ for i in $(seq "${START_YEAR}" "${END_YEAR}"); do
   # Tee inside the block writes to /tmp (untracked) so the `git pull` calls
   # don't trip over their own log output being written to a tracked file.
   {
-    git pull >/dev/null
+    # main only: a bare pull in CI's one-commit checkout fetches every other branch with its history
+    # (11 to 30 minutes a run in the bigger basketball repos, 2026-12-21)
+    git pull origin main >/dev/null
     git config --local user.email "action@github.com"
     git config --local user.name "Github Action"
     SEASON_RC=0
     PBP_FAILED=0
+    DS_FAILED=""
+    BUILD_MARK=$(mktemp)
 
     # ::group:: markers collapse each dataset in the Actions UI; in the tee'd
     # season logfile they read as plain section headers.
@@ -163,6 +183,7 @@ for i in $(seq "${START_YEAR}" "${END_YEAR}"); do
         team_box|player_box|shots|schedules)
           if [ "$PBP_FAILED" = "1" ]; then
             echo "::warning ::skipping wnba_data_build $ds for season $i: the pbp build failed"
+            DS_FAILED="${DS_FAILED:-} $ds"
             return 0
           fi
           ;;
@@ -180,6 +201,46 @@ for i in $(seq "${START_YEAR}" "${END_YEAR}"); do
         # exit 3 (cli.EXIT_PUBLISHED_GAP) = built and published, then the release has a season gap:
         # that pbp is out, so keep its local files and let the datasets that read it run
         if [ "$ds" = "pbp" ] && [ "$rc" != "3" ]; then PBP_FAILED=1; discard_local_pbp wnba/pbp; fi
+        if [ "$rc" != "3" ]; then DS_FAILED="${DS_FAILED:-} $ds"; fi
+      }
+      echo "::endgroup::"
+    }
+    # Derived datasets read the finished tree, so nothing depends on them. In the daily run a
+    # failure warns and never fails the run (the core datasets are the deliverable); a backfill
+    # asked for exactly these, so there it does.
+    run_py_derived() {
+      local ds="$1"
+      local dep
+      if [ "$i" -lt "${DERIVED_FIRST_SEASON[$ds]}" ]; then
+        echo "::notice ::wnba_data_build $ds starts in ${DERIVED_FIRST_SEASON[$ds]}; season $i skipped"
+        return
+      fi
+      # A builder that finds no rows (a raw file it could not fetch) exits 0 and leaves the last file in
+      # place, so the daily run also wants a parquet newer than the season's start. A backfill reads the
+      # committed tree on purpose.
+      local fresh f
+      for dep in ${DERIVED_DEPENDS_ON[$ds]:-}; do
+        fresh=0
+        if [ "$LANG_MODE" = "derived" ]; then fresh=1; fi
+        for f in wnba/"$dep"/parquet/*_"$i".parquet; do
+          if [ "$f" -nt "$BUILD_MARK" ]; then fresh=1; fi
+        done
+        case " ${DS_FAILED:-} " in *" $dep "*) fresh=0;; esac
+        if [ "$fresh" = "0" ]; then
+          echo "::notice ::wnba_data_build $ds for season $i skipped: $dep was not rebuilt this run and $ds reads its tree output"
+          return
+        fi
+      done
+      echo "::group::wnba_data_build $ds $i"
+      # --allow-gaps in a backfill only, which publishes season by season. The daily run checks
+      # that the release has every season, so a hole a backfill left behind is reported.
+      local gaps=""
+      if [ "$LANG_MODE" = "derived" ]; then gaps="--allow-gaps"; fi
+      # shellcheck disable=SC2086
+      (cd python && uv run python -m wnba_data_build --dataset "$ds" --base ../wnba -s "$i" -e "$i" $gaps --publish) || {
+        rc=$?
+        echo "::warning ::wnba_data_build $ds for season $i exited with code $rc (derived dataset; non-fatal in the daily run)"
+        if [ "$LANG_MODE" = "derived" ]; then SEASON_RC=$rc; fi
       }
       echo "::endgroup::"
     }
@@ -218,7 +279,12 @@ for i in $(seq "${START_YEAR}" "${END_YEAR}"); do
       done
     fi
 
+    # Last, so an optional dataset never holds the core ones back.
+    if [ "${SDV_PUBLISH_DERIVED:-}" = "1" ] && [ "$LANG_MODE" != "R" ]; then
+      for ds in $PY_DERIVED; do run_py_derived "$ds"; done
+    fi
 
+    rm -f "$BUILD_MARK"
     echo "RSCRIPT_RC=$SEASON_RC" > "/tmp/_rc_${i}"
     # Grep-able terminal line for the season logfile (scrape-log convention).
     echo "season $i EXIT=$SEASON_RC"

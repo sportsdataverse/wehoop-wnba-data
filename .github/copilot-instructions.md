@@ -51,6 +51,9 @@ uv run pytest                                # the release-parity suite
 # scripts/daily_wnba_R_processor.sh is a deprecation shim that execs this:
 bash scripts/daily_wnba_data_processor.sh -s 2025 -e 2025 -l R
 
+# Only the derived percentiles (builds and publishes)
+bash scripts/daily_wnba_data_processor.sh -s 2004 -e 2026 -l derived
+
 # Run any creation script directly:
 Rscript R/espn_wnba_01_pbp_creation.R              -s 2025 -e 2025
 Rscript R/espn_wnba_02_team_box_creation.R         -s 2025 -e 2025
