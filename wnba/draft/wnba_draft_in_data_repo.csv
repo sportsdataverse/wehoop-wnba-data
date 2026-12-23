@@ -16,3 +16,4 @@ season,row_count,generated_at_utc,source_endpoint
 2023,36,2026-12-23 06:04:56 UTC,https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main/wnba/draft/json/2023.json
 2024,36,2026-12-23 06:09:06 UTC,https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main/wnba/draft/json/2024.json
 2025,38,2026-12-23 06:13:02 UTC,https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main/wnba/draft/json/2025.json
+2026,45,2026-12-23 06:16:19 UTC,https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main/wnba/draft/json/2026.json
