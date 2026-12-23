@@ -76,7 +76,7 @@ also uploads to its release tag on `sportsdataverse-data` (asset shape
 
 ## CI
 
-- `.github/workflows/daily_wnba.yml` — cron (in-season windows, `0 7 UTC`) +
+- `.github/workflows/daily_wnba.yml` — cron (`0 14 UTC`, May 1 to November 7) +
   `repository_dispatch` type `daily_wnba_data` (fired by the raw repo) +
   `workflow_dispatch`. Extracts years from the dispatch commit message
   (`Start:`/`End:` regex), defaulting to `wehoop::most_recent_wnba_season()`.

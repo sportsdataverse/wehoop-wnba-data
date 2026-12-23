@@ -13,8 +13,10 @@ concurrency:
   cancel-in-progress: false
 
 on:
-  # The WNBA plays May (preseason) through October (Finals), the same window as
-  # the raw scrape's crontab line (30 6 * 5-10 *). The raw push's
+  # The WNBA plays May (preseason) through October (Finals), and the last game can
+  # be on the night of October 31: the 2026 Finals' Game 7 was, and an October-only
+  # window never saw it. So the window ends on November 7. The raw scrape's crontab
+  # line needs the same days. The raw push's
   # repository_dispatch below is the primary trigger; this cron is the backstop,
   # and 14:00 UTC lands after the 06:30 raw run whether the droplet keeps UTC or
   # Eastern time. The previous windows (late Oct - mid Jul) followed the NBA
@@ -22,6 +24,7 @@ on:
   # the second half of the season and the playoffs.
   schedule:
     - cron: '0 14 * 5-10 *'    # May - October (preseason through the Finals)
+    - cron: '0 14 1-7 11 *'    # November 1-7 (a Finals that ends on October 31)
   repository_dispatch:
     types: [daily_wnba_data]
   workflow_dispatch:

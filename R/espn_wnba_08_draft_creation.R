@@ -51,15 +51,52 @@ safe_chr <- function(x) {
   a
 }
 
+# The payload's own `teams[]` / `positions[]`, keyed by id. A modern pick carries only the ids.
+by_id <- function(items) {
+  if (!is.list(items)) return(list())
+  items <- purrr::keep(items, function(it) is.list(it) && !is.null(it[["id"]]))
+  stats::setNames(items, purrr::map_chr(items, function(it) safe_chr(it[["id"]])))
+}
+
+# `inline` with the fields it lacks filled from `table[[id]]`.
+with_lookup <- function(inline, table, id) {
+  found <- if (is.null(id)) NULL else table[[safe_chr(id)]]
+  if (is.null(found)) return(inline)
+  found[names(inline)] <- inline
+  found
+}
+
+# The drafted player's college: the inline block, or the id in its `$ref`
+# (".../colleges/150?lang=en") with the names from `athlete$team`.
+# `leagueAffiliation` marks a player who came from a country, a club or a high
+# school; ESPN repeats that value in `athlete$team`, so it is not a college.
+college_of <- function(athlete, pk) {
+  college <- athlete[["college"]] %||% pk[["college"]] %||% list()
+  ref <- safe_chr(college[["$ref"]])
+  if (is.null(college[["id"]]) && grepl("/colleges/[0-9]+", ref)) {
+    college[["id"]] <- sub(".*/colleges/([0-9]+).*", "\\1", ref)
+  }
+  named <- safe_chr(college[["name"]]) %|% safe_chr(college[["displayName"]])
+  prior <- athlete[["team"]]
+  if ((is.na(named) || !nzchar(named)) && is.list(prior) &&
+    is.null(athlete[["leagueAffiliation"]])) {
+    college[["name"]] <- prior[["location"]]
+    college[["shortName"]] <- prior[["shortDisplayName"]]
+    college[["abbreviation"]] <- prior[["abbreviation"]]
+  }
+  college
+}
+
 # ESPN WNBA draft payload: top-level usually `rounds[]`, each with `picks[]`.
 # Each pick carries `overall`, `pick`, `round`, plus nested `athlete{}` and
 # `team{}` blocks. Some payloads flatten to `picks[]` at the top level.
-parse_one_pick <- function(season, round_meta, pk) {
+parse_one_pick <- function(season, round_meta, pk, teams, positions) {
   athlete <- pk[["athlete"]] %||% list()
   team <- pk[["team"]] %||% list()
-  college <- athlete[["college"]] %||%
-    pk[["college"]] %||%
-    list()
+  team <- with_lookup(team, teams, team[["id"]] %||% pk[["teamId"]])
+  position <- athlete[["position"]] %||% list()
+  position <- with_lookup(position, positions, position[["id"]])
+  college <- college_of(athlete, pk)
 
   tibble::tibble(
     season = season,
@@ -72,7 +109,10 @@ parse_one_pick <- function(season, round_meta, pk) {
       safe_chr(pk[["overall"]]) %|% safe_chr(pk[["overallPick"]])
     )),
     pick_traded = safe_chr(pk[["traded"]]),
-    pick_notes = safe_chr(pk[["notes"]]) %|% safe_chr(pk[["note"]]),
+    pick_notes = dplyr::na_if(
+      safe_chr(pk[["notes"]]) %|% safe_chr(pk[["note"]]) %|% safe_chr(pk[["tradeNote"]]),
+      ""
+    ),
     athlete_id = suppressWarnings(as.integer(safe_chr(athlete[["id"]]))),
     athlete_uid = safe_chr(athlete[["uid"]]),
     athlete_guid = safe_chr(athlete[["guid"]]),
@@ -87,10 +127,10 @@ parse_one_pick <- function(season, round_meta, pk) {
     athlete_weight = safe_chr(athlete[["displayWeight"]]) %|%
       safe_chr(athlete[["weight"]]),
     athlete_position_abbreviation = safe_chr(
-      athlete[["position"]][["abbreviation"]]
+      position[["abbreviation"]]
     ),
     athlete_position_name = safe_chr(
-      athlete[["position"]][["displayName"]]
+      position[["displayName"]]
     ),
     athlete_headshot_href = safe_chr(athlete[["headshot"]][["href"]]),
     college_id = suppressWarnings(as.integer(safe_chr(college[["id"]]))),
@@ -156,6 +196,15 @@ build_season_draft <- function(y) {
     msg_done = "Compiled {y} ESPN WNBA draft!"
   )
 
+  # ESPN answers the current draft when it does not recognise the season
+  # parameter; every pick would then belong to another year.
+  payload_year <- safe_chr(raw[["year"]])
+  if (!is.na(payload_year) && payload_year != as.character(y)) {
+    cli::cli_abort("draft payload is for {payload_year}, not {y}")
+  }
+  teams <- by_id(raw[["teams"]])
+  positions <- by_id(raw[["positions"]])
+
   pieces <- list()
   rounds <- raw[["rounds"]] %||% list()
   # ESPN's 2026 payload sets `rounds` to an integer count (e.g. 3) rather than
@@ -173,7 +222,7 @@ build_season_draft <- function(y) {
       picks <- r[["picks"]] %||% list()
       if (length(picks) > 0) {
         pieces <- c(pieces, list(purrr::map_dfr(picks, function(p) {
-          parse_one_pick(y, rmeta, p)
+          parse_one_pick(y, rmeta, p, teams, positions)
         })))
       }
     }
@@ -183,7 +232,7 @@ build_season_draft <- function(y) {
   if (length(flat_picks) > 0) {
     rmeta <- list(round_number = NA_character_, round_display_name = NA_character_)
     pieces <- c(pieces, list(purrr::map_dfr(flat_picks, function(p) {
-      parse_one_pick(y, rmeta, p)
+      parse_one_pick(y, rmeta, p, teams, positions)
     })))
   }
 

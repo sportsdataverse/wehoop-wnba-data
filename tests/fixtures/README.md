@@ -47,10 +47,13 @@ actually shipped, so matching them is the definition of a correct port.
 | `team_season_stats_2025.parquet` | `espn_wnba_team_season_stats` | 90 × 16 | teams 3, 5 |
 | `player_season_stats_2025.parquet` | `espn_wnba_player_season_stats` | 215 × 16 | 5 athletes |
 | `standings_2025.parquet` | `espn_wnba_standings` | 299 × 24 | none (full asset) |
-| `draft_2026.parquet` | `espn_wnba_draft` | 45 × 35 | none (full asset) |
+| `draft_2026.parquet` | R script output, see below | 45 × 35 | none |
 
 `standings` and `draft` build from a single whole-season payload, so their
-oracles need no filtering. `draft` is 2026 because that tag publishes 2026 only.
+oracles need no filtering. The `draft` oracle is `R/espn_wnba_08_draft_creation.R`
+run on `raw/wnba/draft/json/2026.json` with its publisher stubbed (2026-12-22), not
+the published asset: that one was built with prospects joined by rank and has null
+team and college columns.
 
 Re-fetch an asset with:
 
