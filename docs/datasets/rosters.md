@@ -7,10 +7,10 @@ ESPN's roster endpoint only answers with today's roster. A season captured while
 | **Builder** | [`python/espn_wnba_04_rosters_creation.py`](../../python/espn_wnba_04_rosters_creation.py) |
 | **Release tag** | [`espn_wnba_rosters`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_rosters) |
 | **File stem** | `rosters_{season}.{parquet,csv,rds}` |
-| **Seasons built** | 2024–2026 (3 seasons) |
-| **Last published** | 2026-12-22 (newest release asset) |
+| **Seasons built** | 2002–2026 (25 seasons) |
+| **Last published** | 2026-12-23 (newest release asset) |
 | **Tag created** | 2026-05-11 |
-| **Release assets** | 14 |
+| **Release assets** | 80 |
 
 ## Load it
 
@@ -76,6 +76,28 @@ ESPN's roster endpoint only answers with today's roster. A season captured while
 
 | season | rows | built (UTC) |
 |---:|---:|---|
+| 2002 | 226 | 2026-12-22 19:43:36 UTC |
+| 2003 | 185 | 2026-12-22 19:43:52 UTC |
+| 2004 | 173 | 2026-12-22 19:44:09 UTC |
+| 2005 | 184 | 2026-12-22 19:44:26 UTC |
+| 2006 | 191 | 2026-12-22 19:44:44 UTC |
+| 2007 | 183 | 2026-12-22 19:45:01 UTC |
+| 2008 | 212 | 2026-12-22 19:45:20 UTC |
+| 2009 | 170 | 2026-12-22 19:45:36 UTC |
+| 2010 | 154 | 2026-12-22 19:45:52 UTC |
+| 2011 | 154 | 2026-12-22 19:46:09 UTC |
+| 2012 | 158 | 2026-12-22 19:46:25 UTC |
+| 2013 | 156 | 2026-12-22 19:46:40 UTC |
+| 2014 | 158 | 2026-12-22 19:46:56 UTC |
+| 2015 | 173 | 2026-12-22 19:47:11 UTC |
+| 2016 | 171 | 2026-12-22 19:47:28 UTC |
+| 2017 | 175 | 2026-12-22 19:47:42 UTC |
+| 2018 | 169 | 2026-12-22 19:47:57 UTC |
+| 2019 | 170 | 2026-12-22 19:50:09 UTC |
+| 2020 | 163 | 2026-12-22 19:50:23 UTC |
+| 2021 | 175 | 2026-12-22 19:50:37 UTC |
+| 2022 | 186 | 2026-12-22 19:50:52 UTC |
+| 2023 | 176 | 2026-12-22 19:51:07 UTC |
 | 2024 | 166 | 2026-05-12 00:55:34 UTC |
 | 2024 | 166 | 2026-05-12 01:23:16 UTC |
 | 2024 | 171 | 2026-12-22 05:29:04 UTC |
@@ -429,3 +451,4 @@ ESPN's roster endpoint only answers with today's roster. A season captured while
 | 2026 | 221 | 2026-12-13 22:29:26 UTC |
 | 2026 | 221 | 2026-12-15 03:03:21 UTC |
 | 2026 | 221 | 2026-12-20 11:41:22 UTC |
+| 2026 | 221 | 2026-12-23 07:58:58 UTC |

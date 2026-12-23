@@ -6,7 +6,7 @@
 | **Release tag** | [`espn_wnba_game_rosters`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_game_rosters) |
 | **File stem** | `game_rosters_{season}.{parquet,csv,rds}` |
 | **Seasons built** | 2002–2026 (25 seasons) |
-| **Last published** | 2026-11-13 (newest release asset) |
+| **Last published** | 2026-12-23 (newest release asset) |
 | **Tag created** | 2026-05-11 |
 | **Release assets** | 80 |
 
@@ -399,3 +399,4 @@
 | 2026 | 8,593 | 2026-12-12 22:55:36 UTC |
 | 2026 | 8,593 | 2026-12-13 22:29:56 UTC |
 | 2026 | 8,593 | 2026-12-15 03:03:38 UTC |
+| 2026 | 8,620 | 2026-12-23 07:58:39 UTC |
