@@ -113,11 +113,31 @@ def test_the_flag_builds_blank_and_the_command_line_fails_without_it(raw, tmp_pa
     assert pl.read_parquet(_built(out, "team_box"))["sc_pts"].is_null().all()
 
 
-def test_the_flag_cannot_publish():
+def test_the_flag_cannot_publish(tmp_path, capsys):
+    args = ["--dataset", "team_box", "-s", str(SEASON), "-e", str(SEASON), "--publish"]
     with pytest.raises(SystemExit):
-        cli.main(
-            ["--dataset", "team_box", "-s", str(SEASON), "--publish", "--allow-blank-second-chance"]
+        cli.main([*args, "--allow-blank-second-chance"])
+    assert "not to --publish" in capsys.readouterr().err
+    with pytest.raises(ValueError, match="not to publish"):
+        build_season(
+            "team_box",
+            SEASON,
+            base=tmp_path,
+            raw_root=tmp_path,
+            publish_release=True,
+            allow_blank_second_chance=True,
         )
+
+
+def test_the_game_is_known_by_the_id_its_payload_names(raw, tmp_path):
+    root = raw([{"id": "1"}])
+    final = root / "wnba" / "json" / "final" / f"{GAME}.json"
+    final.rename(final.with_name("1.json"))
+    final.with_name("1.json").write_text(json.dumps({"header": {"id": str(GAME)}, "plays": [{}]}))
+    sched = root / "wnba" / "schedules" / "parquet" / f"wnba_schedule_{SEASON}.parquet"
+    pl.read_parquet(sched).with_columns(pl.lit(1).alias("game_id")).write_parquet(sched)
+    with pytest.raises(BuildError, match="no built pbp at"):
+        build_season("team_box", SEASON, base=tmp_path / "out", raw_root=root)
 
 
 @pytest.mark.parametrize(("missing", "fails"), [(1, False), (2, False), (3, True)])
