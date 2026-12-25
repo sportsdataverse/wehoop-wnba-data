@@ -26,7 +26,9 @@ KEYS = ["game_id", "athlete_id"]
 
 def test_player_box_parity_2025(tmp_path):
     # Production path: build_season owns the R arrange(desc(game_date)) sort.
-    py = build_season("player_box", 2025, base=tmp_path, raw_root=FX / "raw")
+    py = build_season(
+        "player_box", 2025, base=tmp_path, raw_root=FX / "raw", allow_blank_second_chance=True
+    )
     oracle = FX / "released" / "player_box_2025.parquet"
     sample = [c for c in pl.read_parquet_schema(str(oracle)) if c not in KEYS]
     assert_parquet_parity(py, oracle, keys=KEYS, sample_cols=sample, py_only_additive=SC_COLS)

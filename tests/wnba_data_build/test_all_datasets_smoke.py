@@ -46,14 +46,23 @@ def test_each_dataset_builds(dataset, tmp_path, monkeypatch):
     if dataset == "shots":  # shots read the built pbp parquet
         build_season("pbp", season, base=tmp_path, raw_root=FX / "raw")
     if dataset == "player_core":  # player_core reads the built player_box parquet
-        build_season("player_box", season, base=tmp_path, raw_root=FX / "raw")
+        build_season(
+            "player_box", season, base=tmp_path, raw_root=FX / "raw", allow_blank_second_chance=True
+        )
     if (
         dataset == "rosters"
     ):  # the 2025 captures hold 2026 rosters, so 2025 comes from its game rosters
         shutil.copytree(FX / "season_rosters", tmp_path, dirs_exist_ok=True)
     if dataset == "percentiles":  # percentiles read the built team_box and schedules parquets
         shutil.copytree(FX / "derived", tmp_path, dirs_exist_ok=True)
-    df = build_season(dataset, season, base=tmp_path, raw_root=FX / "raw", dry_run=True)
+    df = build_season(
+        dataset,
+        season,
+        base=tmp_path,
+        raw_root=FX / "raw",
+        dry_run=True,
+        allow_blank_second_chance=True,
+    )
     assert df.height > 0
     spec = REGISTRY[dataset]
     assert (tmp_path / spec.dataset / "parquet" / f"{spec.stem}_{season}.parquet").exists()

@@ -62,6 +62,12 @@ def _run(argv: list[str] | None) -> int:
         help="skip the release season-contiguity check after --publish (a backfill filling a hole season by season)",
     )
     p.add_argument(
+        "--allow-blank-second-chance",
+        action="store_true",
+        help="team_box / player_box: build without the season's built pbp under --base, second-chance columns "
+        "blank, instead of failing. For a comparison: not with --publish",
+    )
+    p.add_argument(
         "--allow-empty",
         action="store_true",
         help="per-game datasets: a season whose raw schedule has no game_json games yet (pre-season) "
@@ -82,6 +88,8 @@ def _run(argv: list[str] | None) -> int:
         f"from {ALLOW_FAILED_ENV}. Off by default; any other failing game still fails the season.",
     )
     a = p.parse_args(argv)
+    if a.allow_blank_second_chance and a.publish:
+        p.error("--allow-blank-second-chance builds boxes to compare, not to --publish")
     try:
         failed_ok = parse_game_ids(a.allow_failed_games) + parse_game_ids(
             os.environ.get(ALLOW_FAILED_ENV)
@@ -106,6 +114,7 @@ def _run(argv: list[str] | None) -> int:
                 stats_root=a.stats_root,
                 fill_alt=a.fill_alt,
                 allow_empty=a.allow_empty,
+                allow_blank_second_chance=a.allow_blank_second_chance,
                 allow_v3_fallback=a.allow_v3_fallback,
                 allow_failed_games=failed_ok,
             )

@@ -15,7 +15,9 @@ FX = Path(__file__).parent.parent / "fixtures"
 
 
 def test_build_season_narrates_lifecycle(tmp_path, capsys):
-    build_season("team_box", 2025, base=tmp_path, raw_root=FX / "raw")
+    build_season(
+        "team_box", 2025, base=tmp_path, raw_root=FX / "raw", allow_blank_second_chance=True
+    )
     out = capsys.readouterr().out
     assert "team_box 2025: per-game build starting -- 3 games" in out
     assert "wrote" in out and "team_box_2025.parquet" in out

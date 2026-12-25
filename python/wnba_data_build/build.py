@@ -57,6 +57,7 @@ def build_season(
     stats_root: str | Path | None = None,
     fill_alt: bool = False,
     allow_empty: bool = False,
+    allow_blank_second_chance: bool = False,
     allow_v3_fallback: bool = False,
     allow_failed_games: Iterable[int] = (),
 ) -> pl.DataFrame:
@@ -84,6 +85,8 @@ def build_season(
             start is at or before now, or that has no parseable start, without
             a payload still fails the season. Never allows a missing schedule, a
             failed game or a season whose games all reshape to 0 rows.
+        allow_blank_second_chance: team_box / player_box -- build without the season's built pbp under
+            ``base``, second-chance columns blank, instead of failing (a comparison, never a release).
         allow_v3_fallback: pbp with the event order on (the default) only -- accept a
             v3-era season (2013+) in which no game was placed by the v3 order
             (the v3 release or the crosswalk is missing for the season). The
@@ -99,7 +102,8 @@ def build_season(
         pl.DataFrame: The built season frame, or an empty frame for an allowed empty season.
 
     Raises:
-        BuildError: A game failed (no readable payload, or its reshape raised) and is not in
+        BuildError: A box whose games have plays was built without their pbp
+            (:func:`_check_plays_built`). A game failed (no readable payload, or its reshape raised) and is not in
             ``allow_failed_games``, the raw season schedule cannot be read,
             no game reshaped, the season has no games and ``allow_empty`` is
             False or a scheduled game has already started, (event order on)
@@ -114,6 +118,8 @@ def build_season(
             df = build_season("team_box", 2025)
             print(df.shape)
     """
+    if allow_blank_second_chance and publish_release:
+        raise ValueError("allow_blank_second_chance builds boxes to compare, not to publish")
     spec = REGISTRY[dataset]
     if dataset not in reshapers.SEASON_BUILDERS and spec.reshaper not in reshapers.RESHAPERS:
         raise NotImplementedError(f"{dataset}: no builder registered")
@@ -230,6 +236,7 @@ def build_season(
     frames: list[pl.DataFrame] = []
     missing: list[int] = []
     failed: list[tuple[int, str]] = []
+    with_plays: list[int] = []  # games whose payload holds plays
     empty: list[int] = []  # readable payload, reshaped to no rows
 
     def _read_reshape(gid: int):
@@ -240,6 +247,9 @@ def build_season(
             return ("failed", repr(e))
         if final is None:
             return ("missing", None)
+        if isinstance(final, dict) and final.get("plays"):
+            # by the id the box rows carry, the payload's own
+            with_plays.append(int((final.get("header") or {}).get("id") or gid))
         try:
             frame = reshape(final, season=season, game_id=gid)
         except Exception as e:  # collected, then the season fails below
@@ -301,6 +311,8 @@ def build_season(
     # write/publish (stable, NA last).
     if "game_date" in out.columns:
         out = out.sort("game_date", descending=True, nulls_last=True, maintain_order=True)
+    if spec.reshaper in ("team_box", "player_box") and not allow_blank_second_chance:
+        _check_plays_built(dataset, season, out, with_plays, base)
     # WNBA season-level fixups (e.g. espn_wnba_01's type_abbreviation backfill, and the
     # second-chance columns team_box / player_box count from the pbp built under base).
     if spec.reshaper in reshapers.SEASON_POSTPROCESS:
@@ -432,4 +444,36 @@ def _check_v3_placement(
         "and are not exempt (a fallback that raised no V3PlacementWarning, e.g. under 95% of the game's rows "
         f"align with the v3 rows): {', '.join(map(str, unplaced[:_SHOW_FAILED]))}; "
         "pass --allow-v3-fallback to accept"
+    )
+
+
+def _check_plays_built(
+    dataset: str, season: int, out: pl.DataFrame, with_plays: list[int], base: str | Path
+) -> None:
+    """Fail a box whose second-chance columns would come out blank for want of the season's built pbp.
+
+    The columns are counted from ``base``'s pbp. A box none of whose games have plays (NBA 1994-2001, men's
+    college 2004 and 2005) passes. So does one with up to half of its games with plays missing from the built
+    pbp (NBA 2003 has five with a handful of plays, which the pbp leaves out): the count warns about those.
+    """
+    ids = pl.col("game_id").cast(pl.Int64)
+    games = set(out.select(ids).to_series()) & set(with_plays)
+    if not games:
+        return
+    path = Path(base) / "pbp" / "parquet" / f"play_by_play_{season}.parquet"
+    seasons = (
+        out["season"].drop_nulls().unique().sort().to_list() if "season" in out.columns else []
+    )
+    if [int(s) for s in seasons] != [season]:
+        why = f"the payloads name season(s) {seasons}"
+    elif not path.is_file():
+        why = f"no built pbp at {path}"
+    else:
+        built = set(pl.read_parquet(path, columns=["game_id"]).select(ids).to_series())
+        if 2 * len(games - built) <= len(games):
+            return
+        why = f"{len(games - built)} of them are not in the built pbp at {path}"
+    raise BuildError(
+        f"{dataset} {season}: {len(games)} game(s) have plays, but {why}: the second-chance columns would be "
+        "blank. Build pbp into the same --base first; nothing written"
     )
