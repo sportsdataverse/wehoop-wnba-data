@@ -102,7 +102,8 @@ def build_season(
         pl.DataFrame: The built season frame, or an empty frame for an allowed empty season.
 
     Raises:
-        BuildError: A game failed (no readable payload, or its reshape raised) and is not in
+        BuildError: A box whose games have plays was built without their pbp
+            (:func:`_check_plays_built`). A game failed (no readable payload, or its reshape raised) and is not in
             ``allow_failed_games``, the raw season schedule cannot be read,
             no game reshaped, the season has no games and ``allow_empty`` is
             False or a scheduled game has already started, (event order on)
@@ -449,7 +450,8 @@ def _check_plays_built(
     """Fail a box whose second-chance columns would come out blank for want of the season's built pbp.
 
     The columns are counted from ``base``'s pbp. A box none of whose games have plays (NBA 1994-2001, men's
-    college 2004 and 2005) passes; one game missing from the built pbp is only warned about, by the count.
+    college 2004 and 2005) passes. So does one with up to half of its games with plays missing from the built
+    pbp (NBA 2003 has five with a handful of plays, which the pbp leaves out): the count warns about those.
     """
     ids = pl.col("game_id").cast(pl.Int64)
     games = set(out.select(ids).to_series()) & set(with_plays)
@@ -463,10 +465,11 @@ def _check_plays_built(
         why = f"the payloads name season(s) {seasons}"
     elif not path.is_file():
         why = f"no built pbp at {path}"
-    elif not games & set(pl.read_parquet(path, columns=["game_id"]).select(ids).to_series()):
-        why = f"none of them is in the built pbp at {path}"
     else:
-        return
+        built = set(pl.read_parquet(path, columns=["game_id"]).select(ids).to_series())
+        if 2 * len(games - built) <= len(games):
+            return
+        why = f"{len(games - built)} of them are not in the built pbp at {path}"
     raise BuildError(
         f"{dataset} {season}: {len(games)} game(s) have plays, but {why}: the second-chance columns would be "
         "blank. Build pbp into the same --base first; nothing written"

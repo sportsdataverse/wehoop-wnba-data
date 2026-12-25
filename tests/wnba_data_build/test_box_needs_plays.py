@@ -10,7 +10,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 from wnba_data_build import cli, reshapers
-from wnba_data_build.build import BuildError, build_season
+from wnba_data_build.build import BuildError, _check_plays_built, build_season
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "second_chance"
 GAME = 401620350
@@ -66,19 +66,23 @@ def _pbp() -> pl.DataFrame:
 
 def test_a_pbp_without_the_games_fails_too(raw, tmp_path):
     out = tmp_path / "out"
-    _write_pbp(out, _pbp().clear())
-    with pytest.raises(BuildError, match="none of them is in the built pbp"):
+    pbp = _pbp()
+    other = (pl.col("game_id") + 1).cast(pbp.schema["game_id"])
+    _write_pbp(out, pbp.with_columns(other))  # another game's plays
+    with pytest.raises(BuildError, match="1 of them are not in the built pbp"):
         build_season("team_box", SEASON, base=out, raw_root=raw([{"id": "1"}]))
     assert not (out / "team_box").exists()
 
 
-def test_a_payload_that_names_another_season_fails_too(raw, tmp_path, monkeypatch):
+@pytest.mark.parametrize("mixed", [True, False])
+def test_a_payload_that_names_another_season_fails_too(raw, tmp_path, monkeypatch, mixed):
     out = tmp_path / "out"
     _write_pbp(out, _pbp())
     root = raw([{"id": "1"}])
     box = pl.read_parquet(FIXTURES / f"second_chance_{GAME}_team_box.parquet")
-    two = pl.concat([box, box.with_columns((pl.col("season") + 1).cast(box.schema["season"]))])
-    monkeypatch.setitem(reshapers.RESHAPERS, "team_box", lambda final, *, season, game_id: two)
+    later = box.with_columns((pl.col("season") + 1).cast(box.schema["season"]))
+    named = pl.concat([box, later]) if mixed else later
+    monkeypatch.setitem(reshapers.RESHAPERS, "team_box", lambda final, *, season, game_id: named)
     with pytest.raises(BuildError, match="the payloads name season"):
         build_season("team_box", SEASON, base=out, raw_root=root)
     assert not (out / "team_box").exists()
@@ -114,3 +118,16 @@ def test_the_flag_cannot_publish():
         cli.main(
             ["--dataset", "team_box", "-s", str(SEASON), "--publish", "--allow-blank-second-chance"]
         )
+
+
+@pytest.mark.parametrize(("missing", "fails"), [(1, False), (2, False), (3, True)])
+def test_up_to_half_of_the_games_may_be_missing_from_the_pbp(tmp_path, missing, fails):
+    """And a game with plays but no box row (men's college 2003 has 18) doesn't count."""
+    out = pl.DataFrame({"game_id": [1, 2, 3, 4], "season": [SEASON] * 4})
+    _write_pbp(tmp_path, pl.DataFrame({"game_id": [1, 2, 3, 4][missing:]}))
+    if fails:
+        with pytest.raises(BuildError, match="3 of them"):
+            _check_plays_built("team_box", SEASON, out, [1, 2, 3, 4, 9], tmp_path)
+    else:
+        _check_plays_built("team_box", SEASON, out, [1, 2, 3, 4, 9], tmp_path)
+    _check_plays_built("team_box", SEASON, out, [8, 9], tmp_path / "no-pbp")
