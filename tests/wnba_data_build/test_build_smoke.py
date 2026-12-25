@@ -14,6 +14,7 @@ def test_build_team_box_writes_and_dry_run_publishes(tmp_path, capsys):
         base=tmp_path,
         raw_root=FX / "raw",
         dry_run=True,
+        allow_blank_second_chance=True,
     )
     assert df.height >= 2
     assert (tmp_path / "team_box" / "parquet" / "team_box_2025.parquet").exists()
