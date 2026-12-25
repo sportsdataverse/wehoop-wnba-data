@@ -41,7 +41,8 @@ uv run python -m wnba_data_build --dataset team_box -s 2025 -e 2025 --dry-run
 uv run python -m wnba_data_build --dataset pbp      -s 2025 -e 2026 --publish
 ```
 
-Build `pbp` before `shots` (shots project the built pbp parquet) and before
+Build `pbp` into the same `--base` before `team_box` and `player_box`: they count their
+second-chance columns from it and refuse to build without it. Also before `shots` (shots project the built pbp parquet) and before
 `schedules` (the schedule stamps `PBP`/`team_box`/`player_box` flags from the
 built datasets' game-id sets).
 

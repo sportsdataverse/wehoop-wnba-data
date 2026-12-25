@@ -48,19 +48,46 @@ def _built(out: Path, dataset: str) -> Path:
 @pytest.mark.parametrize("dataset", BOXES)
 def test_plays_without_a_built_pbp_fail_and_write_nothing(raw, tmp_path, dataset):
     out = tmp_path / "out"
-    with pytest.raises(BuildError, match=r"no built pbp at .*Build pbp"):
+    with pytest.raises(BuildError, match="no built pbp at"):
         build_season(dataset, SEASON, base=out, raw_root=raw([{"id": "1"}]))
     assert not out.exists()
+
+
+def _write_pbp(out: Path, pbp: pl.DataFrame) -> None:
+    (out / "pbp" / "parquet").mkdir(parents=True)
+    pbp.write_parquet(out / "pbp" / "parquet" / f"play_by_play_{SEASON}.parquet")
+
+
+def _pbp() -> pl.DataFrame:
+    return reshapers.pbp_with_second_chance(
+        pl.read_parquet(FIXTURES / f"second_chance_{GAME}_pbp.parquet")
+    )
+
+
+def test_a_pbp_without_the_games_fails_too(raw, tmp_path):
+    out = tmp_path / "out"
+    _write_pbp(out, _pbp().clear())
+    with pytest.raises(BuildError, match="none of them is in the built pbp"):
+        build_season("team_box", SEASON, base=out, raw_root=raw([{"id": "1"}]))
+    assert not (out / "team_box").exists()
+
+
+def test_a_payload_that_names_another_season_fails_too(raw, tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    _write_pbp(out, _pbp())
+    root = raw([{"id": "1"}])
+    box = pl.read_parquet(FIXTURES / f"second_chance_{GAME}_team_box.parquet")
+    two = pl.concat([box, box.with_columns((pl.col("season") + 1).cast(box.schema["season"]))])
+    monkeypatch.setitem(reshapers.RESHAPERS, "team_box", lambda final, *, season, game_id: two)
+    with pytest.raises(BuildError, match="the payloads name season"):
+        build_season("team_box", SEASON, base=out, raw_root=root)
+    assert not (out / "team_box").exists()
 
 
 @pytest.mark.parametrize("dataset", BOXES)
 def test_with_the_pbp_built_the_box_counts(raw, tmp_path, dataset):
     out = tmp_path / "out"
-    pbp = reshapers.pbp_with_second_chance(
-        pl.read_parquet(FIXTURES / f"second_chance_{GAME}_pbp.parquet")
-    )
-    (out / "pbp" / "parquet").mkdir(parents=True)
-    pbp.write_parquet(out / "pbp" / "parquet" / f"play_by_play_{SEASON}.parquet")
+    _write_pbp(out, _pbp())
     build_season(dataset, SEASON, base=out, raw_root=raw([{"id": "1"}]))
     assert pl.read_parquet(_built(out, dataset))["sc_pts"].is_not_null().any()
 
