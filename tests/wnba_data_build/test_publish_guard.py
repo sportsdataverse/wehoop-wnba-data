@@ -368,8 +368,36 @@ class _Proc:
     ids=["asset", "empty_release", "tag"],
 )
 def test_nothing_published_yet_is_not_an_error(tmp_path, monkeypatch, stderr):
-    monkeypatch.setattr(publish_guard.subprocess, "run", lambda *a, **k: _Proc(1, stderr))
+    answers = [_Proc(1, stderr), _Proc(1, "gh: Not Found (HTTP 404)")]
+    monkeypatch.setattr(publish_guard.subprocess, "run", lambda *a, **k: answers.pop(0))
     assert publish_guard.download_published("t", "a.parquet", "o/r", tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    "reason", ["gh: API rate limit exceeded for user ID 1. (HTTP 403)", "gh: HTTP 502", ""]
+)
+def test_not_found_is_not_believed_when_github_did_not_answer(tmp_path, monkeypatch, reason):
+    """At the request limit gh says "release not found" of a release that exists."""
+    asked = []
+
+    def run(args, **kwargs):
+        asked.append(args)
+        return _Proc(1, reason if args[1] == "api" else "release not found")
+
+    monkeypatch.setattr(publish_guard.time, "sleep", lambda s: None)
+    monkeypatch.setattr(publish_guard.subprocess, "run", run)
+    with pytest.raises(publish_guard.PublishGuardError, match="could not read the published") as e:
+        publish_guard.download_published("t", "a.parquet", "o/r", tmp_path)
+    assert reason in str(e.value) and "not found" not in str(e.value)
+    assert asked[1] == ["gh", "api", "repos/o/r/releases/tags/t", "--silent"] and len(asked) == 6
+
+
+def test_a_download_that_missed_a_live_release_is_tried_again(tmp_path, monkeypatch):
+    answers = [_Proc(1, "release not found"), _Proc(0), _Proc(0)]
+    monkeypatch.setattr(publish_guard.time, "sleep", lambda s: None)
+    monkeypatch.setattr(publish_guard.subprocess, "run", lambda *a, **k: answers.pop(0))
+    got = publish_guard.download_published("t", "a.parquet", "o/r", tmp_path)
+    assert got == tmp_path / "a.parquet" and answers == []
 
 
 def test_an_unreadable_release_blocks_the_upload(tmp_path, monkeypatch):
@@ -427,3 +455,21 @@ def test_publish_files_checks_the_schedule_master(tmp_path, monkeypatch):
     monkeypatch.setattr(publish.publish_guard, "download_published", lambda *a: new)
     publish.publish_files("t", [new])
     assert calls[0][:4] == ["release", "upload", "t", str(new)]
+
+
+def test_a_rate_limit_whose_ids_hold_404_is_not_a_missing_release(monkeypatch):
+    import subprocess
+
+    import pytest
+    from wnba_data_build import publish as mod
+
+    err = "gh: API rate limit exceeded for user ID 14043. (HTTP 403)"
+
+    def run(args, **kwargs):
+        if kwargs.get("check"):
+            raise subprocess.CalledProcessError(1, args, "", err)
+        return subprocess.CompletedProcess(args, 1, "", err)
+
+    monkeypatch.setattr(mod.subprocess, "run", run)
+    with pytest.raises((RuntimeError, subprocess.CalledProcessError)):
+        mod._release_digests("t", "o/r")

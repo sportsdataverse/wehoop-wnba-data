@@ -123,7 +123,7 @@ def _release_digests(tag: str, repo: str) -> dict[str, str] | None:
         timeout=120,
     )
     if proc.returncode:
-        if "404" in (proc.stderr or ""):
+        if "HTTP 404" in (proc.stderr or ""):
             return None
         raise RuntimeError(
             f"gh api releases/tags/{tag} --repo {repo} failed: {proc.stderr.strip()}"

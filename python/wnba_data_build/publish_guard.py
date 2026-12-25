@@ -95,6 +95,24 @@ class PublishGuardError(RuntimeError):
     """The file about to be uploaded lost data the published one has; nothing was uploaded."""
 
 
+def _why_not_found(tag: str, repo: str) -> str:
+    """Why gh said "release not found" of ``tag``: ``""`` when it really is missing, else the reason.
+
+    gh looks a tag up twice at once, REST for a published release and GraphQL for a draft, and says
+    "release not found" when either one does. A spent hourly request limit (GraphQL has its own) or a
+    5xx is hidden that way for a release that exists, so ask REST alone: only its 404 means missing.
+    """
+    args = ["gh", "api", f"repos/{repo}/releases/tags/{tag}", "--silent"]
+    try:
+        proc = subprocess.run(args, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return "gh timed out"
+    if proc.returncode == 0:
+        return "gh missed the tag, but the release exists"
+    err = proc.stderr.strip()
+    return "" if "HTTP 404" in err else err or "gh failed without a reason"
+
+
 def download_published(tag: str, name: str, repo: str, into: Path) -> Path | None:
     """The published asset, downloaded to ``into``; ``None`` when the tag has no such asset."""
     args = ["gh", "release", "download", tag, "--repo", repo, "--pattern", name]
@@ -112,9 +130,12 @@ def download_published(tag: str, name: str, repo: str, into: Path) -> Path | Non
         err = proc.stderr.strip()
         # "no assets to download" is gh's answer for a release that has no file at all yet: the
         # upload that follows is its first.
-        nothing = ("no assets match", "no assets to download", "release not found")
-        if any(answer in err for answer in nothing):
+        if any(answer in err for answer in ("no assets match", "no assets to download")):
             return None
+        if "release not found" in err:
+            err = _why_not_found(tag, repo)
+            if not err:
+                return None
     # Unknown is not "nothing published": an unchecked upload is what this module prevents.
     raise PublishGuardError(f"could not read the published {tag}/{name} to compare with: {err}")
 
