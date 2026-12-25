@@ -110,6 +110,7 @@ class Pbp(WnbaDataset):
     game_date: Optional[_date] = None
     game_date_time: Optional[_datetime] = None
     type_abbreviation: Optional[str] = None
+    score_source: Optional[str] = None
     # second-chance columns (sportsdataverse-py #1412; appended by the pbp build)
     possession_number: Optional[int] = None
     offense_team_id: Optional[int] = None

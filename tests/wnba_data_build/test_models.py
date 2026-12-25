@@ -51,6 +51,8 @@ SC_PENDING = {
 }
 #: Added after the fixture; test_season_rosters.py checks a build has it.
 SC_PENDING |= {"rosters: missing column 'roster_source'"}
+#: Added after the fixture; test_parity_pbp.py checks a build has it.
+SC_PENDING |= {"pbp: missing column 'score_source'"}
 
 
 @pytest.mark.parametrize("dataset", sorted(FIXTURE_OF))

@@ -145,6 +145,8 @@ home_alternate_color: Home team alternate color (hex).
 home_logo: Home team logo URL.
 home_is_active: True when the home team is an active franchise.
 home_score: Home team final score.
+pbp.home_score: "Home team's score after this play (score_source says where it comes from)."
+score_source: "Where this game's home_score and away_score come from: 'rebuilt' (added up by sportsdataverse from the scoring plays, and equal to the official final) or 'espn' (ESPN's own running score, kept as it is, falling values included). Seasons built with a newer sportsdataverse-py also carry 'patched' (scoring plays are missing from the feed: the same sum plus the missing points, placed where ESPN's scores show them, so it never falls). One value per game."
 home_winner: True when the home team won.
 home_linescores: Home team per-period linescores (stringified list).
 home_records: Home team record strings (stringified list).
@@ -158,6 +160,7 @@ away_alternate_color: Away team alternate color (hex).
 away_logo: Away team logo URL.
 away_is_active: True when the away team is an active franchise.
 away_score: Away team final score.
+pbp.away_score: "Away team's score after this play (score_source says where it comes from)."
 away_winner: True when the away team won.
 away_linescores: Away team per-period linescores (stringified list).
 away_records: Away team record strings (stringified list).
