@@ -48,12 +48,14 @@ class _Raw(BaseHTTPRequestHandler):
         "tree": ["tree"],
         "tree_cut": ["tree_cut"],
         "list_broken": ["not json"],
+        "list_plain": ["plain"],
         "list_down": ["503"],
     }
     BODY = {
         "200": GAME,
         "cut": GAME,
         "not json": b"<html>",
+        "plain": b'["1.json"]',
         "contents": _listing("name", 2),
         "contents_full": _listing("name", 1000),
         "tree": b'{"tree": %s, "truncated": false}' % _listing("path", 1001),
@@ -116,7 +118,7 @@ season <- function(ids) {
 }
 out$workers_lost <- season(rep("refused.json", 12))
 out$workers_next <- season(rep("down_twice.json", 4))
-folders <- c("contents", "contents_full", "tree", "tree_cut", "list_broken", "list_down", "list_absent")
+folders <- c("contents", "contents_full", "tree", "tree_cut", "list_broken", "list_plain", "list_down", "list_absent")
 out$folder <- lapply(stats::setNames(nm = folders), function(name) {
   tryCatch(I(raw_folder_ids(paste0(args[[2]], "/", name))), raw_download_error = conditionMessage)
 })
@@ -228,7 +230,8 @@ def test_a_folder_listing_is_whole_or_an_error_that_names_the_folder(result):
         assert re.fullmatch(
             rf"GitHub cut the folder listing short at http://\S+/{name}", folder[name]
         )
-    assert folder["list_broken"].startswith("unexpected folder listing at http")
+    for name in ("list_broken", "list_plain"):
+        assert folder[name].startswith("unexpected folder listing at http")
     for said in (folder["list_down"], result["schedule"]):
         assert re.fullmatch(
             r"could not download http://\S+/list_down: HTTP 503 after 5 attempts", said

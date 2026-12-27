@@ -269,7 +269,7 @@ raw_folder_ids <- function(api_url) {
     return(integer())
   }
   listing <- tryCatch(jsonlite::fromJSON(path, simplifyDataFrame = TRUE), error = function(e) NULL)
-  is_tree <- !is.data.frame(listing) && is.data.frame(listing[["tree"]])
+  is_tree <- is.list(listing) && is.data.frame(listing[["tree"]])
   names <- if (is_tree) listing$tree$path else if (is.data.frame(listing)) listing$name
   if (is.null(names)) {
     raw_stop(paste("unexpected folder listing at", api_url))
