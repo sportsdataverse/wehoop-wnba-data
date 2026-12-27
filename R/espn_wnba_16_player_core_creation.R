@@ -38,7 +38,7 @@ if (is.null(opt$end_year)) opt$end_year <- opt$start_year
 
 years_vec <- opt$start_year:opt$end_year
 
-# Athlete-keyed raw payloads: nba/player_core/json/{athlete_id}.json. The
+# Athlete-keyed raw payloads: wnba/player_core/json/{athlete_id}.json. The
 # core-v2 athlete resource takes no season parameter, so the tree is FLAT --
 # one file per athlete, serving every season they played.
 raw_base <- "https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main/wnba/player_core/json"
@@ -71,6 +71,15 @@ parse_one_athlete <- function(athlete_id, path) {
 }
 
 # --- main loop -------------------------------------------------------------
+
+player_core_paths <- function(y) {
+  root <- file.path("wnba", "player_core")
+  list(
+    rds = file.path(root, "rds", sprintf("player_core_%d.rds", y)),
+    parquet = file.path(root, "parquet", sprintf("player_core_%d.parquet", y)),
+    manifest = file.path(root, "wnba_player_core_in_data_repo.csv")
+  )
+}
 
 build_season_player_core <- function(y) {
   athlete_ids <- season_athlete_ids(y)
@@ -115,15 +124,13 @@ build_season_player_core <- function(y) {
       Sys.time()
     )
 
-  for (d in c("wnba/player_core", "wwnba/player_core/rds", "wwnba/player_core/parquet")) {
+  paths <- player_core_paths(y)
+  for (d in unique(dirname(unlist(paths)))) {
     if (!dir.exists(d)) dir.create(d, recursive = TRUE)
   }
 
-  saveRDS(core, glue::glue("wwnba/player_core/rds/player_core_{y}.rds"))
-  arrow::write_parquet(
-    core,
-    glue::glue("wwnba/player_core/parquet/player_core_{y}.parquet")
-  )
+  saveRDS(core, paths$rds)
+  arrow::write_parquet(core, paths$parquet)
 
   cli::cli_progress_step(
     msg = "Updating {y} ESPN WNBA Player Core GitHub Release",
@@ -147,7 +154,7 @@ build_season_player_core <- function(y) {
     .token = Sys.getenv("GITHUB_PAT")
   )
 
-  manifest_path <- "wwnba/player_core/wnba_player_core_in_data_repo.csv"
+  manifest_path <- paths$manifest
   manifest_row <- tibble::tibble(
     season           = as.integer(y),
     row_count        = as.integer(nrow(core)),
