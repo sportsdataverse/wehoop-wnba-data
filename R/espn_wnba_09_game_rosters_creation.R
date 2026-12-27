@@ -41,6 +41,8 @@ sched_base <- "https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw
 
 # --- helpers ---------------------------------------------------------------
 
+source(file.path("R", "raw_download_helper.R"))
+
 safe_chr <- function(x) {
   if (is.null(x)) return(NA_character_)
   if (length(x) == 0) return(NA_character_)
@@ -61,16 +63,8 @@ safe_int <- function(x) {
 
 list_game_ids <- function(season) {
   url <- glue::glue("{sched_base}/wnba_schedule_{season}.rds")
-  sched <- tryCatch(
-    wehoop:::rds_from_url(url),
-    error = function(e) {
-      cli::cli_alert_warning(
-        "{Sys.time()}: could not load schedule for {season}: {e$message}"
-      )
-      NULL
-    }
-  )
-  if (is.null(sched) || nrow(sched) == 0) return(character())
+  sched <- raw_schedule(url)
+  if (nrow(sched) == 0) return(character())
   if (!"game_id" %in% colnames(sched)) return(character())
   # Only completed games have rosters/officials. Drop postponed / canceled /
   # not-yet-played entries (e.g. STATUS_POSTPONED) so the compile does not try to
@@ -157,18 +151,8 @@ parse_one_athlete <- function(season, game_id, team_block, athlete) {
   )
 }
 
-parse_one_game <- function(season, game_id) {
-  url <- glue::glue("{raw_base}/{game_id}.json")
-  raw <- tryCatch(
-    jsonlite::fromJSON(url, simplifyVector = FALSE),
-    error = function(e) {
-      cli::cli_alert_warning(
-        "{Sys.time()}: skip game_rosters {season}/{game_id}: {e$message}"
-      )
-      NULL
-    }
-  )
-  if (is.null(raw)) return(NULL)
+parse_one_game <- function(season, game_id, path) {
+  raw <- jsonlite::fromJSON(path, simplifyVector = FALSE)
 
   rosters <- raw[["rosters"]] %||%
     raw[["teams"]] %||%
@@ -244,17 +228,10 @@ build_season_game_rosters <- function(y) {
     msg_done = "Compiled {y} ESPN WNBA game rosters!"
   )
 
-  rosters_df <- purrr::map_dfr(game_ids, function(g) {
-    tryCatch(
-      parse_one_game(y, g),
-      error = function(e) {
-        cli::cli_alert_warning(
-          "{Sys.time()}: game_rosters issue for {g}: {e$message}"
-        )
-        NULL
-      }
-    )
+  reads <- purrr::map(game_ids, function(g) {
+    raw_read(g, glue::glue("{raw_base}/{g}.json"), function(path) parse_one_game(y, g, path))
   })
+  rosters_df <- raw_bind(reads, glue::glue("game_rosters {y}"))
 
   if (is.null(rosters_df) || nrow(rosters_df) == 0) {
     cli::cli_alert_warning(
@@ -338,6 +315,7 @@ purrr::walk(years_vec, function(y) {
       cli::cli_alert_danger(
         "{Sys.time()}: game_rosters season {y} failed: {e$message}"
       )
+      raw_note_season(y, e)
     }
   )
 })
@@ -362,3 +340,5 @@ tryCatch({
 cli::cli_progress_message("")
 rm(years_vec)
 gcol <- gc()
+# A season whose raw files could not be read ends the script with an error
+raw_stop_if_failed("game_rosters")

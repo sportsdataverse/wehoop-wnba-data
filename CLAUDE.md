@@ -43,6 +43,15 @@ One-time bootstraps live in `ops/init/` (run from the repo root):
 `0000_create_wehoop_releases_init.R` (creates release tags idempotently),
 `0001_push_existing_release_data.R`. `R/run_summary.R` writes a CI summary.
 
+A failed download never drops a game silently: the R stages read the raw repo only through `R/raw_download_helper.R`
+(the same file in hoopR-mbb-data, hoopR-nba-data, wehoop-wbb-data and wehoop-wnba-data: change all four), which retries a
+429, a 5xx, a rate-limit 403 or a broken transfer like the Python build does. A file that still cannot be downloaded stops
+that season's dataset before it is built, names the ids and ends the script with an error. For 01 to 03 a listed game with
+no file (404), or one that is not JSON, does the same. A game that downloads and cannot be parsed is left out and named in
+the log. When 01 or 02 fails, `-l R` skips the later ones of 01 to 03, which read its schedule, and puts back that season's
+earlier schedule. The weekly roster refresh runs `espn_wnba_04` the same way: it fails instead of publishing a roster with teams
+missing.
+
 `GITHUB_PAT` is required for uploads (CI injects `secrets.SDV_GH_TOKEN`).
 
 **Every `R/espn_wnba_*_creation.R` stage publishes to the LIVE release when it
@@ -61,6 +70,7 @@ this proves they produce the same values. It rebuilds both sides into temp dirs
 — the chains share one output path and clobber each other, so the checked-in
 tree only ever holds whichever ran last — and runs the R chain from stage 01,
 because the stages feed each other (02 reads stage 01's `schedules/rds`).
+Exit 1 means the two differ, 2 that the check could not run.
 
 ## Outputs
 

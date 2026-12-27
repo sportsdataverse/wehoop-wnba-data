@@ -40,7 +40,9 @@ for (e in parse(file = args[[1]])) {
 season <- as.integer(args[[3]])
 ident <- if (length(args) >= 4) jsonlite::fromJSON(args[[4]], simplifyVector = FALSE) else list()
 ids <- sub("\\.json$", "", list.files(file.path(args[[2]], season), pattern = "\\.json$"))
-out <- purrr::map_dfr(ids, function(a) parse_one_athlete(season, a, ident, args[[2]]))
+out <- purrr::map_dfr(ids, function(a) {
+  parse_one_athlete(season, a, ident, file.path(args[[2]], season, paste0(a, ".json")))
+})
 cols <- c("athlete_id", "team_id", "team_display_name", "category", "stat_name", "display_value")
 utils::write.csv(out[, cols], stdout(), row.names = FALSE)
 """

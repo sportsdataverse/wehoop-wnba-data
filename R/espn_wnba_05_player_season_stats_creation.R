@@ -48,6 +48,8 @@ team_rosters_api  <- "https://api.github.com/repos/sportsdataverse/wehoop-wnba-r
 
 # --- helpers ---------------------------------------------------------------
 
+source(file.path("R", "raw_download_helper.R"))
+
 safe_chr <- function(x) {
   if (is.null(x)) return(NA_character_)
   if (length(x) == 0) return(NA_character_)
@@ -62,73 +64,13 @@ safe_chr <- function(x) {
 }
 
 list_athlete_ids <- function(season) {
-  api_url <- glue::glue("{gh_api_base}/{season}")
-  pat <- Sys.getenv("GITHUB_PAT")
-  resp <- tryCatch(
-    expr = {
-      if (nzchar(pat)) {
-        jsonlite::fromJSON(
-          httr::content(
-            httr::GET(
-              api_url,
-              httr::add_headers(Authorization = paste("token", pat))
-            ),
-            as = "text",
-            encoding = "UTF-8"
-          ),
-          simplifyDataFrame = TRUE
-        )
-      } else {
-        jsonlite::fromJSON(api_url, simplifyDataFrame = TRUE)
-      }
-    },
-    error = function(e) {
-      message(glue::glue(
-        "{Sys.time()}: Could not list player_season_stats for {season}: {e$message}"
-      ))
-      NULL
-    }
-  )
-  if (is.null(resp) || length(resp) == 0) return(integer())
-  if (!is.data.frame(resp) || !"name" %in% colnames(resp)) return(integer())
-  ids <- sub("\\.json$", "", resp$name)
-  suppressWarnings(as.integer(ids[grepl("^[0-9]+$", ids)]))
+  raw_folder_ids(glue::glue("{gh_api_base}/{season}"))
 }
 
 # Same shape as list_athlete_ids but for the team_rosters dir; returns the
 # team_id of each per-team roster JSON available for the season.
 list_team_ids_for_season <- function(season) {
-  api_url <- glue::glue("{team_rosters_api}/{season}")
-  pat <- Sys.getenv("GITHUB_PAT")
-  resp <- tryCatch(
-    expr = {
-      if (nzchar(pat)) {
-        jsonlite::fromJSON(
-          httr::content(
-            httr::GET(
-              api_url,
-              httr::add_headers(Authorization = paste("token", pat))
-            ),
-            as = "text",
-            encoding = "UTF-8"
-          ),
-          simplifyDataFrame = TRUE
-        )
-      } else {
-        jsonlite::fromJSON(api_url, simplifyDataFrame = TRUE)
-      }
-    },
-    error = function(e) {
-      message(glue::glue(
-        "{Sys.time()}: could not list team_rosters for {season}: {e$message}"
-      ))
-      NULL
-    }
-  )
-  if (is.null(resp) || length(resp) == 0) return(integer())
-  if (!is.data.frame(resp) || !"name" %in% colnames(resp)) return(integer())
-  ids <- sub("\\.json$", "", resp$name)
-  suppressWarnings(as.integer(ids[grepl("^[0-9]+$", ids)]))
+  raw_folder_ids(glue::glue("{team_rosters_api}/{season}"))
 }
 
 # Build a season-scoped athlete_id -> identity list by walking team_rosters
@@ -137,13 +79,16 @@ list_team_ids_for_season <- function(season) {
 build_athlete_identity_lookup <- function(season) {
   team_ids <- list_team_ids_for_season(season)
   if (length(team_ids) == 0) return(list())
+  reads <- purrr::map(team_ids, function(t) {
+    raw_read(t, glue::glue("{team_rosters_base}/{season}/{t}.json"), function(path) {
+      jsonlite::fromJSON(path, simplifyVector = FALSE)
+    })
+  })
+  rosters <- raw_collect(reads, glue::glue("player_season_stats {season} team rosters"))
   lookup <- list()
-  for (tid in team_ids) {
-    url <- glue::glue("{team_rosters_base}/{season}/{tid}.json")
-    roster <- tryCatch(
-      jsonlite::fromJSON(url, simplifyVector = FALSE),
-      error = function(e) NULL
-    )
+  for (i in seq_along(team_ids)) {
+    tid <- team_ids[[i]]
+    roster <- rosters[[i]]
     if (is.null(roster)) next
     athletes <- roster[["athletes"]] %||% list()
     for (ath in athletes) {
@@ -318,21 +263,8 @@ extract_athlete_meta <- function(raw, athlete_id, identity_lookup, chosen = NULL
   )
 }
 
-parse_one_athlete <- function(season, athlete_id, identity_lookup, raw_base) {
-  # raw_base threaded as an arg (not a free var in glue) so furrr's globals
-  # scanner exports it to worker processes — bare {raw_base} inside glue is
-  # NSE that the static scan can't see.
-  url <- glue::glue("{raw_base}/{season}/{athlete_id}.json")
-  raw <- tryCatch(
-    jsonlite::fromJSON(url, simplifyVector = FALSE),
-    error = function(e) {
-      message(glue::glue(
-        "{Sys.time()}: skip player_season_stats {season}/{athlete_id}: {e$message}"
-      ))
-      NULL
-    }
-  )
-  if (is.null(raw)) return(NULL)
+parse_one_athlete <- function(season, athlete_id, identity_lookup, path) {
+  raw <- jsonlite::fromJSON(path, simplifyVector = FALSE)
 
   categories <- raw[["categories"]] %||%
     raw[["statCategories"]] %||%
@@ -375,21 +307,16 @@ build_season_player_stats <- function(y) {
   )
 
   future::plan("multisession")
-  stats <- furrr::future_map_dfr(
+  reads <- furrr::future_map(
     athlete_ids,
     function(a) {
-      tryCatch(
-        parse_one_athlete(y, a, identity_lookup, raw_base),
-        error = function(e) {
-          message(glue::glue(
-            "{Sys.time()}: player_season_stats issue for {a}: {e$message}"
-          ))
-          NULL
-        }
-      )
+      raw_read(a, paste0(raw_base, "/", y, "/", a, ".json"), function(path) {
+        parse_one_athlete(y, a, identity_lookup, path)
+      })
     },
     .options = furrr::furrr_options(seed = TRUE)
   )
+  stats <- raw_bind(reads, glue::glue("player_season_stats {y}"))
 
   if (nrow(stats) == 0) {
     message(glue::glue(

@@ -215,6 +215,7 @@ wehoop-wnba-data/
 │   ├── espn_wnba_10_officials_creation.R
 │   ├── espn_wnba_16_player_core_creation.R
 │   ├── manifest_upload_helper.R
+│   ├── raw_download_helper.R
 │   ├── minify_json_folders.R
 │   ├── run_summary.R
 │   ├── wnba_11_team_crosswalk_creation.R
@@ -257,10 +258,12 @@ wehoop-wnba-data/
 │   ├── __init__.py
 │   ├── test_daily_processor_modes.py
 │   ├── test_daily_processor_pbp_skip.py
+│   ├── test_daily_processor_r_chain.py
 │   ├── test_output_parity_harness.py
 │   ├── test_r_player_season_stats.py
 │   ├── test_r_python_parity.py
-│   └── test_r_upload_gate.py
+│   ├── test_r_upload_gate.py
+│   └── test_raw_download_helper_r.py
 ├── themes/   # plot themes
 └── wnba/
     ├── crosswalk/

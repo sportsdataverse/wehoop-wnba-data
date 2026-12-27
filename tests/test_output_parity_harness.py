@@ -25,6 +25,7 @@ pytestmark = pytest.mark.skipif(BASH is None or os.name == "nt", reason="needs a
 RSCRIPT = """#!/bin/sh
 stage=$(basename "$SDV_PARITY_STAGE" _creation.R)
 echo "$stage wrapper=$1 gate=${SDV_R_UPLOAD_PBP:-unset} cwd=$PWD" >> "$CALLS"
+[ -f R/raw_download_helper.R ] || exit 1  # every stage sources it from the working directory
 [ "${SDV_R_UPLOAD_PBP:-}" = 1 ] || exit 0
 key=${stage#espn_wnba_??_}; stem=$key; [ "$key" = pbp ] && stem=play_by_play
 mkdir -p "wnba/$key/parquet" && : > "wnba/$key/parquet/${stem}_$3.parquet"

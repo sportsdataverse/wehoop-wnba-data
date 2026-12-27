@@ -40,6 +40,8 @@ gh_api_base <- "https://api.github.com/repos/sportsdataverse/wehoop-wnba-raw/con
 
 # --- helpers ---------------------------------------------------------------
 
+source(file.path("R", "raw_download_helper.R"))
+
 safe_chr <- function(x) {
   if (is.null(x)) return(NA_character_)
   if (length(x) == 0) return(NA_character_)
@@ -53,37 +55,7 @@ safe_chr <- function(x) {
 }
 
 list_team_ids <- function(season) {
-  api_url <- glue::glue("{gh_api_base}/{season}")
-  pat <- Sys.getenv("GITHUB_PAT")
-  resp <- tryCatch(
-    expr = {
-      if (nzchar(pat)) {
-        jsonlite::fromJSON(
-          httr::content(
-            httr::GET(
-              api_url,
-              httr::add_headers(Authorization = paste("token", pat))
-            ),
-            as = "text",
-            encoding = "UTF-8"
-          ),
-          simplifyDataFrame = TRUE
-        )
-      } else {
-        jsonlite::fromJSON(api_url, simplifyDataFrame = TRUE)
-      }
-    },
-    error = function(e) {
-      cli::cli_alert_warning(
-        "{Sys.time()}: Could not list team_stats for {season}: {e$message}"
-      )
-      NULL
-    }
-  )
-  if (is.null(resp) || length(resp) == 0) return(integer())
-  if (!is.data.frame(resp) || !"name" %in% colnames(resp)) return(integer())
-  ids <- sub("\\.json$", "", resp$name)
-  suppressWarnings(as.integer(ids[grepl("^[0-9]+$", ids)]))
+  raw_folder_ids(glue::glue("{gh_api_base}/{season}"))
 }
 
 parse_one_category <- function(season, team_id, team_meta, category) {
@@ -191,18 +163,8 @@ extract_team_meta <- function(raw) {
   )
 }
 
-parse_one_team <- function(season, team_id) {
-  url <- glue::glue("{raw_base}/{season}/{team_id}.json")
-  raw <- tryCatch(
-    jsonlite::fromJSON(url, simplifyVector = FALSE),
-    error = function(e) {
-      cli::cli_alert_warning(
-        "{Sys.time()}: skip team_stats {season}/{team_id}: {e$message}"
-      )
-      NULL
-    }
-  )
-  if (is.null(raw)) return(NULL)
+parse_one_team <- function(season, team_id, path) {
+  raw <- jsonlite::fromJSON(path, simplifyVector = FALSE)
 
   categories <- raw[["categories"]] %||%
     raw[["statCategories"]] %||%
@@ -255,17 +217,10 @@ build_season_team_stats <- function(y) {
     msg_done = "Compiled {y} ESPN WNBA team season stats!"
   )
 
-  stats <- purrr::map_dfr(team_ids, function(t) {
-    tryCatch(
-      parse_one_team(y, t),
-      error = function(e) {
-        cli::cli_alert_warning(
-          "{Sys.time()}: team_stats issue for {t}: {e$message}"
-        )
-        NULL
-      }
-    )
+  reads <- purrr::map(team_ids, function(t) {
+    raw_read(t, glue::glue("{raw_base}/{y}/{t}.json"), function(path) parse_one_team(y, t, path))
   })
+  stats <- raw_bind(reads, glue::glue("team_season_stats {y}"))
 
   if (nrow(stats) == 0) {
     cli::cli_alert_warning(
@@ -356,6 +311,7 @@ purrr::walk(years_vec, function(y) {
       cli::cli_alert_danger(
         "{Sys.time()}: team_season_stats season {y} failed: {e$message}"
       )
+      raw_note_season(y, e)
     }
   )
 })
@@ -380,3 +336,5 @@ tryCatch({
 cli::cli_progress_message("")
 rm(years_vec)
 gcol <- gc()
+# A season whose raw files could not be read ends the script with an error
+raw_stop_if_failed("team_season_stats")
