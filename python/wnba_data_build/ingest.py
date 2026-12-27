@@ -27,6 +27,7 @@ from pathlib import Path
 
 import polars as pl
 
+from wnba_data_build import raw_git
 from wnba_data_build.config import RAW_ROOT_ENV
 
 _RAW_REPO_API = "https://api.github.com/repos/sportsdataverse/wehoop-wnba-raw/contents"
@@ -52,6 +53,7 @@ def parallel_map(fn, items):
     byte-identical to the sequential build -- parallelism is a pure speedup.
     """
     items = list(items)
+    raw_git.expect(items)
     if len(items) <= 1:
         return [fn(x) for x in items]
     with ThreadPoolExecutor(max_workers=min(build_workers(), len(items))) as ex:
@@ -133,9 +135,15 @@ def _http_get_bytes(url: str) -> bytes | None:
     a numeric ``Retry-After`` or the rate-limit reset is honoured when longer, capped at
     ``_MAX_RETRY_WAIT``). Any other status (including a 403 that is not the rate limit), or the last
     retry failing, raises :class:`RawFetchError`: a failed read is never reported as a missing one.
+
+    A raw.githubusercontent.com file whose retries run out is read with git instead
+    (:mod:`wnba_data_build.raw_git`), and after a few such files so is every later one in this process; it raises only
+    when git fails too.
     """
     import requests
 
+    if raw_git.refused(url):
+        return _read_with_git(url, "raw.githubusercontent.com refused earlier files")
     headers: dict[str, str] = {}
     pat = os.environ.get("GITHUB_PAT") or os.environ.get("GH_TOKEN")
     if pat and url.startswith("https://api.github.com/"):
@@ -171,7 +179,18 @@ def _http_get_bytes(url: str) -> bytes | None:
                     wait = min(_MAX_RETRY_WAIT, max(wait, float(after)))
         if attempt < retries:
             time.sleep(wait)
+    if raw_git.handles(url):
+        raw_git.note_refusal()
+        return _read_with_git(url, f"{last!r} after {retries + 1} attempt(s)")
     raise RawFetchError(f"GET {url}: failed after {retries + 1} attempt(s): {last!r}") from last
+
+
+def _read_with_git(url: str, why: str) -> bytes | None:
+    """``url`` through git, ``None`` only for an absent file; :class:`RawFetchError` when git fails too."""
+    try:
+        return raw_git.read(url)
+    except raw_git.GitReadError as e:
+        raise RawFetchError(f"{url}: {why}, and {e}") from e
 
 
 def _cache_root() -> Path:
