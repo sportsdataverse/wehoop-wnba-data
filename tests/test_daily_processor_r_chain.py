@@ -62,13 +62,14 @@ def _keep_block():
     return m.group(0)
 
 
-def _run(tmp_path, fails, *, before_write=True, breaks=""):
+def _run(tmp_path, fails, *, before_write=True, breaks="", breaks_later=""):
     """Run the stages for 2027 and return what ran, whether the season passed and the schedule files.
 
     The failing stage stops before it writes the schedule, or after it with ``before_write=False``. The rds copy
     is ignored by git, as in the repo. 2028 stands for another season: it has an uncommitted change and an
     untracked file that the run must leave alone. ``breaks`` names a command (cp, mktemp) that fails while the
     schedule is copied aside; cp fails on the first of the two files and leaves it empty, as on a full disk.
+    ``breaks_later`` names a command that always fails once the stages run.
     """
     folder = tmp_path / "repo" / LEAGUE / "schedules" / "parquet"
     folder.mkdir(parents=True)
@@ -94,6 +95,7 @@ def _run(tmp_path, fails, *, before_write=True, breaks=""):
         + _keep_block()
         + (f"unset -f {breaks}\n" if breaks else "")
         + _function("run_r")
+        + (f"{breaks_later}() {{ return 1; }}\n" if breaks_later else "")
         + "".join(f"run_r R/espn_{LEAGUE}_{s}_creation.R\n" for s in STAGES)
         + 'echo "SEASON_RC=$SEASON_RC WP_INPUT_RC=$WP_INPUT_RC"\n'
     )
@@ -151,3 +153,8 @@ def test_every_stage_runs_and_the_schedule_stays_when_none_fails(tmp_path):
 @pytest.mark.parametrize("breaks", sorted(BROKEN))
 def test_no_stage_touches_the_schedule_when_it_could_not_be_copied_aside(tmp_path, breaks):
     assert _run(tmp_path, "none", breaks=breaks) == (["04_rosters"], False, "before")
+
+
+@pytest.mark.parametrize("breaks", ["cp", "mktemp"])
+def test_the_schedule_is_put_back_on_a_full_disk(tmp_path, breaks):
+    assert _run(tmp_path, "03_player_box", breaks_later=breaks) == (STAGES, False, "before")
