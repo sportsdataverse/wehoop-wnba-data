@@ -14,7 +14,9 @@ ATTEMPTS = 5
 
 
 def _git(cwd, *args):
-    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True, capture_output=True)
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+    # raw_git._env: a test run from a git hook must not touch the hook's repository
+    return subprocess.run([*git, *args], cwd=cwd, env=raw_git._env(), check=True, capture_output=True).stdout.decode()
 
 
 @pytest.fixture
@@ -97,15 +99,34 @@ def test_the_files_of_a_map_are_downloaded_together(origin, commands, monkeypatc
     assert sum("--stdin" in args for args in commands) == 3
     # the five games nobody asked for were not downloaded
     _, clone, *_ = origin
-    held = subprocess.run(
-        ["git", "rev-list", "--objects", "--all", "--missing=print"], cwd=clone._open(), check=True, capture_output=True
-    ).stdout.decode()
+    held = _git(clone._tmp.name, "rev-list", "--objects", "--all", "--missing=print")
     assert sum(line.startswith("?") for line in held.splitlines()) == 5
 
 
 def test_a_file_the_branch_does_not_hold_is_absent(origin):
     assert ingest._http_get_bytes(f"{FINAL}/77.json") is None
     assert ingest._http_get_bytes(f"{ROOT}/wnba/no_such_folder/1.json") is None
+
+
+def test_a_file_pushed_before_the_map_is_not_absent(origin, monkeypatch):
+    """The API lists the moving branch, so a map's files are looked up in a commit no older than its listing."""
+    repo, _, *_ = origin
+    monkeypatch.setattr(raw_git, "_refusals", raw_git._REFUSALS)
+    assert ingest.read_final(77, raw_root=ROOT) is None
+    (repo / "wnba/json/final/77.json").write_text('{"id": 77}')
+    _git(repo, "add", ".")
+    _git(repo, "commit", "--quiet", "-m", "one more")
+    got = ingest.parallel_map(lambda i: ingest.read_final(i, raw_root=ROOT), [1, 77])
+    assert [g["id"] for g in got] == [1, 77]
+
+
+def test_no_room_for_the_clone_is_a_failed_read(origin, monkeypatch):
+    def full(**kw):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(raw_git.tempfile, "TemporaryDirectory", full)
+    with pytest.raises(ingest.RawFetchError, match="No space left"):
+        ingest._http_get_bytes(f"{FINAL}/1.json")
 
 
 def test_a_repository_git_cannot_clone_is_a_failed_read_once(origin, commands, tmp_path):
@@ -122,9 +143,10 @@ def test_a_repository_git_cannot_clone_is_a_failed_read_once(origin, commands, t
 @pytest.mark.parametrize("together", [False, True])
 def test_a_download_that_fails_is_a_failed_read_and_ends_the_rest(origin, commands, monkeypatch, together):
     repo, clone, *_ = origin
-    clone._open()  # the clone lists the games and holds none
-    repo.rename(repo.with_name("gone"))
+    clone._open(0)  # the clone lists the games and holds none
     monkeypatch.setattr(raw_git, "_refusals", raw_git._REFUSALS)
+    monkeypatch.setattr(raw_git, "expect", lambda items: setattr(raw_git, "_expected", (0, tuple(map(str, items)))))
+    repo.rename(repo.with_name("gone"))
 
     def one(i):
         with pytest.raises(ingest.RawFetchError, match="git failed 4 times"):
@@ -160,12 +182,14 @@ def test_a_build_stops_when_its_games_are_refused_by_both(origin, tmp_path, monk
     assert not list((tmp_path / "out").rglob("*.parquet"))
 
 
-def test_the_callers_own_repository_is_left_alone(origin, tmp_path, monkeypatch):
+@pytest.mark.parametrize("name, path", [("GIT_DIR", ""), ("GIT_CONFIG", "config"), ("GIT_SHALLOW_FILE", "shallow")])
+def test_the_callers_own_repository_is_left_alone(origin, tmp_path, monkeypatch, name, path):
     own = tmp_path / "own"
     own.mkdir()
     _git(own, "init", "--quiet")
+    (own / ".git/shallow").write_text("1" * 40 + "\n")
     before = (own / ".git/config").read_bytes()
-    monkeypatch.setenv("GIT_DIR", str(own / ".git"))
+    monkeypatch.setenv(name, str(own / ".git" / path))
     assert ingest._http_get_bytes(f"{FINAL}/2.json") == b'{"id": 2}'
     assert (own / ".git/config").read_bytes() == before
 
