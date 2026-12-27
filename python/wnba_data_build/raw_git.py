@@ -1,8 +1,8 @@
 """Read the raw repository with git when raw.githubusercontent.com refuses.
 
-On 2026-12-26 and 12-27 raw.githubusercontent.com answered HTTP 503 to every one of the 2,757 games of a daily
-run, for longer than any sensible retry, while github.com served the same files. ``ingest._http_get_bytes`` turns
-here for a file that used up its attempts. After ``_REFUSALS`` such files the process reads the rest here directly.
+On 2026-12-27 raw.githubusercontent.com answered HTTP 503 so often that 164 of a daily run's 2,757 games used up
+five attempts each. An hour later it refused 37 of 46 files on the same kind of runner, while github.com served all
+2,757 games. ``ingest._http_get_bytes`` turns here for a file that used up its attempts. After ``_REFUSALS`` such files the process reads the rest here directly.
 
 The repository is cloned without file contents (about 12 MB, seconds) into a temporary folder. The files a
 ``parallel_map`` is about to ask for are then downloaded together: 2,757 games take about a minute that way, and
