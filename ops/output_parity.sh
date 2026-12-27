@@ -20,6 +20,9 @@
 # Neither pipeline is authoritative. A divergence is a review item: decide which
 # side is right, then fix the other. Do not "fix" it by editing one to match.
 #
+# Exit 0: they agree. 1: they differ. 2: the check could not run, for example
+# because a raw file the R stages need could not be downloaded.
+#
 # Usage:
 #   ops/output_parity.sh -d team_box -s 2025
 #   RSCRIPT="/c/Program Files/R/R-4.6.1/bin/Rscript.exe" ops/output_parity.sh -d team_box -s 2025
@@ -87,13 +90,15 @@ echo "=== python build: ${DATASET} ${SEASON} ==="
 ( cd "${REPO_DIR}/python" && SDV_PBP_EVENT_ORDER=0 uv run python -m wnba_data_build \
     --dataset "${DATASET}" --base "${PY_OUT}" -s "${SEASON}" -e "${SEASON}" \
     --allow-blank-second-chance ) || {
-  echo "::error ::python build failed for ${DATASET} ${SEASON}" >&2; exit 1; }
+  echo "::error ::python build failed for ${DATASET} ${SEASON}" >&2; exit 2; }
 
 echo "=== R chain: stages 01..${TARGET_NN} (they feed each other) ==="
 # The R stages call dir.create() one level at a time, which is NOT recursive, so
 # `wnba/schedules` fails outright when `wnba/` is absent. In the repo that dir is
 # tracked and always present; in a clean temp tree it is not. Seed it.
-mkdir -p "${R_OUT}/wnba"
+mkdir -p "${R_OUT}/wnba" "${R_OUT}/R"
+# The stages source R/raw_download_helper.R relative to the working directory.
+cp "${REPO_DIR}/R/raw_download_helper.R" "${R_OUT}/R/" || exit 2
 cd "${R_OUT}" || exit 1
 for f in "${REPO_DIR}"/R/espn_wnba_[0-9][0-9]_*_creation.R; do
   nn="$(basename "$f" | sed -E 's/^espn_wnba_([0-9]{2})_.*/\1/')"
@@ -108,7 +113,7 @@ for f in "${REPO_DIR}"/R/espn_wnba_[0-9][0-9]_*_creation.R; do
     # replaced and the cwd is a temp tree, so the writes land in ${R_OUT} and nothing uploads.
     SDV_R_UPLOAD_PBP=1 SDV_PARITY_STAGE="$f" "${RSCRIPT}" "${REPO_DIR}/ops/_r_no_publish.R" \
       -s "${SEASON}" -e "${SEASON}" || {
-      echo "::error ::R stage $(basename "$f") failed" >&2; exit 1; }
+      echo "::error ::R stage $(basename "$f") failed" >&2; exit 2; }
   fi
 done
 
@@ -120,7 +125,7 @@ esac
 R_PARQUET="${R_OUT}/wnba/${DATASET}/parquet/${STEM}_${SEASON}.parquet"
 PY_PARQUET="${PY_OUT}/${DATASET}/parquet/${STEM}_${SEASON}.parquet"
 for p in "${R_PARQUET}" "${PY_PARQUET}"; do
-  [ -f "$p" ] || { echo "::error ::expected artifact missing: $p" >&2; exit 1; }
+  [ -f "$p" ] || { echo "::error ::expected artifact missing: $p" >&2; exit 2; }
 done
 
 # --- validation harness ------------------------------------------------------

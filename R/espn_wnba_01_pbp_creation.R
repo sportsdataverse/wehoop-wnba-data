@@ -49,6 +49,7 @@ if (nzchar(Sys.getenv("SDV_R_UPLOAD_PBP")) && !r_upload_pbp) {
 # 02 and 03 read it from the same place.
 sched_dir <- if (r_upload_pbp) "wnba/schedules" else file.path(dirname(tempdir()), "sdv_r_rollback", "wnba", "schedules")
 years_vec <- opt$s:opt$e
+source(file.path("R", "raw_download_helper.R"))
 
 # Per-game athlete lookup from the summary payload's boxscore.players tree —
 # the same file the pbp parse reads, so adding names costs no extra HTTP.
@@ -101,7 +102,7 @@ espn_wnba_game_athletes <- function(path) {
 # --- compile into play_by_play_{year}.parquet ---------
 wnba_pbp_games <- function(y) {
   espn_df <- data.frame()
-  sched <- wehoop:::rds_from_url(paste0(
+  sched <- raw_schedule(paste0(
     "https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main/wnba/schedules/rds/wnba_schedule_",
     y,
     ".rds"
@@ -133,50 +134,38 @@ wnba_pbp_games <- function(y) {
     )
 
     future::plan("multisession")
-    espn_df <- furrr::future_map_dfr(
+    reads <- furrr::future_map(
       season_pbp_list,
       function(x) {
-        tryCatch(
-          expr = {
-            resp <- glue::glue(
-              "https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main/wnba/json/final/{x}.json"
-            )
-            tryCatch(
-              {
-                # one download per game; helper + name lookup read the same file
-                tf <- tempfile(fileext = ".json")
-                utils::download.file(resp, tf, quiet = TRUE, mode = "wb")
-                plays <- wehoop:::helper_espn_wnba_pbp(tf)
-                if (!is.null(plays) && nrow(plays) > 0) {
-                  lk <- espn_wnba_game_athletes(tf)
-                  for (i in 1:3) {
-                    idc <- paste0("athlete_id_", i)
-                    nmc <- paste0("athlete_name_", i)
-                    if (idc %in% colnames(plays) && nrow(lk) > 0) {
-                      plays <- plays %>%
-                        dplyr::left_join(
-                          stats::setNames(lk, c(idc, nmc)),
-                          by = idc
-                        )
-                    } else {
-                      plays[[nmc]] <- NA_character_
-                    }
-                  }
+        raw_read(
+          x,
+          glue::glue("https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/main/wnba/json/final/{x}.json"),
+          function(path) {
+            plays <- wehoop:::helper_espn_wnba_pbp(path)
+            if (!is.null(plays) && nrow(plays) > 0) {
+              lk <- espn_wnba_game_athletes(path)
+              for (i in 1:3) {
+                idc <- paste0("athlete_id_", i)
+                nmc <- paste0("athlete_name_", i)
+                if (idc %in% colnames(plays) && nrow(lk) > 0) {
+                  plays <- plays %>%
+                    dplyr::left_join(
+                      stats::setNames(lk, c(idc, nmc)),
+                      by = idc
+                    )
+                } else {
+                  plays[[nmc]] <- NA_character_
                 }
-                unlink(tf)
-                plays
-              },
-              error = function(e) NULL,
-              warning = function(w) NULL
-            )
-          },
-          error = function(e) {
-            message(glue::glue("{Sys.time()}: PBP data issue for {x}!"))
+              }
+            }
+            plays
           }
         )
       },
       .options = furrr::furrr_options(seed = TRUE)
     )
+    # the schedule says every one of these files exists
+    espn_df <- raw_bind(reads, glue::glue("pbp {y}"), absent = "fail")
 
     if (!("coordinate_x" %in% colnames(espn_df)) && length(espn_df) > 1) {
       espn_df <- espn_df %>%

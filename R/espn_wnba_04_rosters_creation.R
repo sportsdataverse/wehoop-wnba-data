@@ -39,6 +39,8 @@ gh_api_base <- "https://api.github.com/repos/sportsdataverse/wehoop-wnba-raw/con
 
 # --- helpers ---------------------------------------------------------------
 
+source(file.path("R", "raw_download_helper.R"))
+
 safe_chr <- function(x) {
   if (is.null(x)) return(NA_character_)
   if (length(x) == 0) return(NA_character_)
@@ -53,37 +55,7 @@ safe_chr <- function(x) {
 }
 
 list_team_ids <- function(season) {
-  api_url <- glue::glue("{gh_api_base}/{season}")
-  pat <- Sys.getenv("GITHUB_PAT")
-  resp <- tryCatch(
-    expr = {
-      if (nzchar(pat)) {
-        jsonlite::fromJSON(
-          httr::content(
-            httr::GET(
-              api_url,
-              httr::add_headers(Authorization = paste("token", pat))
-            ),
-            as = "text",
-            encoding = "UTF-8"
-          ),
-          simplifyDataFrame = TRUE
-        )
-      } else {
-        jsonlite::fromJSON(api_url, simplifyDataFrame = TRUE)
-      }
-    },
-    error = function(e) {
-      message(glue::glue(
-        "{Sys.time()}: Could not list team_rosters for {season}: {e$message}"
-      ))
-      NULL
-    }
-  )
-  if (is.null(resp) || length(resp) == 0) return(integer())
-  if (!is.data.frame(resp) || !"name" %in% colnames(resp)) return(integer())
-  ids <- sub("\\.json$", "", resp$name)
-  suppressWarnings(as.integer(ids[grepl("^[0-9]+$", ids)]))
+  raw_folder_ids(glue::glue("{gh_api_base}/{season}"))
 }
 
 flatten_athletes <- function(raw) {
@@ -96,17 +68,13 @@ flatten_athletes <- function(raw) {
   athletes
 }
 
-read_team_page <- function(season, team_id) {
-  url <- glue::glue("{raw_base}/{season}/{team_id}.json")
-  tryCatch(
-    jsonlite::fromJSON(url, simplifyVector = FALSE),
-    error = function(e) {
-      message(glue::glue(
-        "{Sys.time()}: skip rosters {season}/{team_id}: {e$message}"
-      ))
-      NULL
-    }
-  )
+read_team_pages <- function(season, team_ids) {
+  reads <- purrr::map(team_ids, function(t) {
+    raw_read(t, glue::glue("{raw_base}/{season}/{t}.json"), function(path) {
+      jsonlite::fromJSON(path, simplifyVector = FALSE)
+    })
+  })
+  raw_collect(reads, glue::glue("rosters {season}"))
 }
 
 # ESPN's roster endpoint only answers with today's roster; the page's own
@@ -226,7 +194,7 @@ build_season_rosters <- function(y) {
     msg_done = "Compiled {y} ESPN WNBA rosters!"
   )
 
-  pages <- purrr::map(team_ids, function(t) read_team_page(y, t))
+  pages <- read_team_pages(y, team_ids)
   late <- team_ids[purrr::map_lgl(pages, captured_after, season = y)]
   if (length(late) > 0) {
     message(glue::glue(

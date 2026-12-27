@@ -39,6 +39,8 @@ raw_base <- "https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/m
 
 # --- helpers ---------------------------------------------------------------
 
+source(file.path("R", "raw_download_helper.R"))
+
 safe_chr <- function(x) {
   if (is.null(x)) return(NA_character_)
   if (length(x) == 0) return(NA_character_)
@@ -160,15 +162,8 @@ write_manifest_row <- function(season, row_count, source_endpoint) {
 build_season_standings <- function(y) {
   url <- glue::glue("{raw_base}/{y}.json")
 
-  raw <- tryCatch(
-    jsonlite::fromJSON(url, simplifyVector = FALSE),
-    error = function(e) {
-      cli::cli_alert_warning(
-        "{Sys.time()}: skip standings {y}: {e$message}"
-      )
-      NULL
-    }
-  )
+  read <- raw_read(y, url, function(path) jsonlite::fromJSON(path, simplifyVector = FALSE))
+  raw <- raw_collect(list(read), "standings")[[1]]
   if (is.null(raw)) return(invisible(NULL))
 
   cli::cli_progress_step(
@@ -260,6 +255,7 @@ purrr::walk(years_vec, function(y) {
       cli::cli_alert_danger(
         "{Sys.time()}: standings season {y} failed: {e$message}"
       )
+      raw_note_season(y, e)
     }
   )
 })
@@ -284,3 +280,5 @@ tryCatch({
 cli::cli_progress_message("")
 rm(years_vec)
 gcol <- gc()
+# A season whose raw files could not be read ends the script with an error
+raw_stop_if_failed("standings")

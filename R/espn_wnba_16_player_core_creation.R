@@ -45,6 +45,8 @@ raw_base <- "https://raw.githubusercontent.com/sportsdataverse/wehoop-wnba-raw/m
 
 # --- helpers ---------------------------------------------------------------
 
+source(file.path("R", "raw_download_helper.R"))
+
 # "Who played in season Y" comes from the already-released player_box. Only the
 # ID SET is needed, not identity columns -- player_core *is* the identity
 # source, so unlike player_season_stats there is no identity lookup to graft on.
@@ -63,21 +65,9 @@ season_athlete_ids <- function(season) {
   sort(unique(ids[!is.na(ids)]))
 }
 
-parse_one_athlete <- function(athlete_id, raw_base) {
-  payload <- tryCatch(
-    jsonlite::fromJSON(
-      glue::glue("{raw_base}/{athlete_id}.json"),
-      simplifyVector = FALSE
-    ),
-    error = function(e) NULL
-  )
-  if (is.null(payload)) return(NULL)
-  out <- tryCatch(
-    wehoop::espn_basketball_player_core(payload, athlete_id = athlete_id),
-    error = function(e) NULL
-  )
-  if (is.null(out) || nrow(out) == 0) return(NULL)
-  out
+parse_one_athlete <- function(athlete_id, path) {
+  payload <- jsonlite::fromJSON(path, simplifyVector = FALSE)
+  wehoop::espn_basketball_player_core(payload, athlete_id = athlete_id)
 }
 
 # --- main loop -------------------------------------------------------------
@@ -97,11 +87,15 @@ build_season_player_core <- function(y) {
   )
 
   future::plan("multisession")
-  core <- furrr::future_map_dfr(
+  reads <- furrr::future_map(
     athlete_ids,
-    function(a) parse_one_athlete(a, raw_base),
+    function(a) {
+      raw_read(a, paste0(raw_base, "/", a, ".json"), function(path) parse_one_athlete(a, path))
+    },
     .options = furrr::furrr_options(seed = TRUE)
   )
+  # an athlete without a scraped core file is normal
+  core <- raw_bind(reads, glue::glue("player_core {y}"), absent = "count")
 
   if (is.null(core) || nrow(core) == 0) {
     cli::cli_alert_warning("{Sys.time()}: no player_core rows parsed for {y}")
@@ -179,6 +173,7 @@ purrr::walk(years_vec, function(y) {
       cli::cli_alert_danger(
         "{Sys.time()}: player_core season {y} failed: {e$message}"
       )
+      raw_note_season(y, e)
     }
   )
 })
@@ -187,3 +182,5 @@ tictoc::toc()
 cli::cli_progress_message("")
 rm(years_vec)
 gcol <- gc()
+# A season whose raw files could not be read ends the script with an error
+raw_stop_if_failed("player_core")
