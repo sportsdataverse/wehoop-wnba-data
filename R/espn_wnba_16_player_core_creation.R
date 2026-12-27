@@ -81,6 +81,49 @@ player_core_paths <- function(y) {
   )
 }
 
+# The daily rollback stages the entire wnba tree and roster readers use the
+# canonical Parquet directly. Keep pending writes outside both until upload
+# succeeds. Install the consumer-facing Parquet last.
+publish_player_core <- function(paths, write_files, upload) {
+  scratch <- tempfile(".player-core-", tmpdir = ".")
+  if (!dir.create(scratch)) stop("Cannot stage player core")
+  on.exit(unlink(scratch, recursive = TRUE), add = TRUE)
+  staged <- lapply(paths, function(p) file.path(scratch, basename(p)))
+  prior <- lapply(staged, function(p) paste0(p, ".previous"))
+  for (key in names(paths)) {
+    path <- paths[[key]]
+    if (!dir.exists(dirname(path)) && !dir.create(dirname(path), recursive = TRUE)) {
+      stop("Cannot create ", dirname(path))
+    }
+    if (file.exists(path) && !file.copy(path, prior[[key]])) stop("Cannot back up ", path)
+  }
+  if (file.exists(prior$manifest) && !file.copy(prior$manifest, staged$manifest)) {
+    stop("Cannot stage the player core manifest")
+  }
+  write_files(staged)
+  if (!all(file.exists(unlist(staged))) || any(file.size(unlist(staged)) == 0)) {
+    stop("Incomplete staged player core")
+  }
+  upload()
+  installed <- character()
+  for (key in c("rds", "manifest", "parquet")) {
+    if (!file.rename(staged[[key]], paths[[key]])) {
+      for (k in rev(installed)) {
+        if (file.exists(prior[[k]])) {
+          if (!file.rename(prior[[k]], paths[[k]])) {
+            on.exit(NULL)
+            stop("Restore player core backups from ", scratch)
+          }
+        } else if (!file.remove(paths[[k]])) {
+          stop("Could not remove ", paths[[k]])
+        }
+      }
+      stop("Cannot install ", paths[[key]])
+    }
+    installed <- c(installed, key)
+  }
+}
+
 build_season_player_core <- function(y) {
   athlete_ids <- season_athlete_ids(y)
   if (length(athlete_ids) == 0) {
@@ -124,48 +167,39 @@ build_season_player_core <- function(y) {
       Sys.time()
     )
 
-  paths <- player_core_paths(y)
-  for (d in unique(dirname(unlist(paths)))) {
-    if (!dir.exists(d)) dir.create(d, recursive = TRUE)
-  }
-
-  saveRDS(core, paths$rds)
-  arrow::write_parquet(core, paths$parquet)
-
-  cli::cli_progress_step(
-    msg = "Updating {y} ESPN WNBA Player Core GitHub Release",
-    msg_done = "Updated {y} ESPN WNBA Player Core GitHub Release!"
-  )
-
-  retry_rate <- purrr::rate_backoff(pause_base = 1, pause_min = 1, max_times = 5)
-  purrr::insistently(
-    sportsdataversedata::sportsdataverse_save,
-    rate = retry_rate,
-    quiet = FALSE
-  )(
-    data_frame = core,
-    file_name = glue::glue("player_core_{y}"),
-    sportsdataverse_type = "player core data",
-    release_tag = "espn_wnba_player_core",
-    # No hoopR loader ships for this dataset yet -- the python registry records
-    # the same. Point at the release rather than inventing a function name.
-    pkg_function = "sportsdataverse-data release espn_wnba_player_core",
-    file_types = c("rds", "csv", "parquet"),
-    .token = Sys.getenv("GITHUB_PAT")
-  )
-
-  manifest_path <- paths$manifest
   manifest_row <- tibble::tibble(
     season           = as.integer(y),
     row_count        = as.integer(nrow(core)),
     generated_at_utc = format(Sys.time(), tz = "UTC", usetz = TRUE),
     source_endpoint  = glue::glue("{raw_base}/<athlete_id>.json")
   )
-  if (file.exists(manifest_path)) {
-    data.table::fwrite(manifest_row, manifest_path, append = TRUE)
-  } else {
-    data.table::fwrite(manifest_row, manifest_path)
-  }
+  publish_player_core(player_core_paths(y), function(staged) {
+    saveRDS(core, staged$rds)
+    arrow::write_parquet(core, staged$parquet)
+    data.table::fwrite(manifest_row, staged$manifest, append = file.exists(staged$manifest))
+  }, function() {
+    cli::cli_progress_step(
+      msg = "Updating {y} ESPN WNBA Player Core GitHub Release",
+      msg_done = "Updated {y} ESPN WNBA Player Core GitHub Release!"
+    )
+
+    retry_rate <- purrr::rate_backoff(pause_base = 1, pause_min = 1, max_times = 5)
+    purrr::insistently(
+      sportsdataversedata::sportsdataverse_save,
+      rate = retry_rate,
+      quiet = FALSE
+    )(
+      data_frame = core,
+      file_name = glue::glue("player_core_{y}"),
+      sportsdataverse_type = "player core data",
+      release_tag = "espn_wnba_player_core",
+      # No hoopR loader ships for this dataset yet -- the python registry records
+      # the same. Point at the release rather than inventing a function name.
+      pkg_function = "sportsdataverse-data release espn_wnba_player_core",
+      file_types = c("rds", "csv", "parquet"),
+      .token = Sys.getenv("GITHUB_PAT")
+    )
+  })
 
   rm(core)
   gc()

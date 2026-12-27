@@ -12,15 +12,36 @@ def test_r_player_core_paths(tmp_path):
         """
 for (e in parse(file = commandArgs(TRUE)[1])) {
   if (is.call(e) && identical(e[[1]], as.name("<-")) &&
-      identical(e[[2]], as.name("player_core_paths"))) eval(e)
+      as.character(e[[2]])[1] %in% c("player_core_paths", "publish_player_core")) eval(e)
 }
-writeLines(unlist(player_core_paths(2026L)))
+paths <- player_core_paths(2026L)
+writeLines(unlist(paths))
+payload <- readLines(commandArgs(TRUE)[2], warn = FALSE)
+stage <- function(files) {
+  for (file in files) writeLines(payload, file)
+}
+fails <- function() stop("failed upload")
+stopifnot(inherits(try(publish_player_core(paths, stage, fails), silent = TRUE), "try-error"))
+stopifnot(!any(file.exists(unlist(paths))))
+publish_player_core(paths, stage, function() invisible(NULL))
+for (file in paths) stopifnot(identical(readLines(file), payload))
+for (file in paths) writeLines("previous", file)
+stopifnot(inherits(try(publish_player_core(paths, stage, fails), silent = TRUE), "try-error"))
+for (file in paths) stopifnot(identical(readLines(file), "previous"))
+stopifnot(!length(Sys.glob(".player-core-*")))
 """,
         encoding="utf-8",
     )
     script = ROOT / "R/espn_wnba_16_player_core_creation.R"
     resolved = subprocess.check_output(
-        ["Rscript", str(driver), str(script)], cwd=tmp_path, text=True
+        [
+            "Rscript",
+            str(driver),
+            str(script),
+            str(ROOT / "tests/fixtures/raw/wnba/player_core/json/869.json"),
+        ],
+        cwd=tmp_path,
+        text=True,
     )
     assert resolved.splitlines() == [
         "wnba/player_core/rds/player_core_2026.rds",
