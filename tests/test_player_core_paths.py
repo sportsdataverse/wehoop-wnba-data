@@ -29,6 +29,17 @@ for (file in paths) writeLines("previous", file)
 stopifnot(inherits(try(publish_player_core(paths, stage, fails), silent = TRUE), "try-error"))
 for (file in paths) stopifnot(identical(readLines(file), "previous"))
 stopifnot(!length(Sys.glob(".player-core-*")))
+# Fail the last promotion, then simulate a locked new manifest. The RDS
+# must still be restored and the scratch directory retained for recovery.
+invisible(file.remove(paths$manifest))
+file.rename <- function(from, to) {
+  if (identical(to, paths$parquet)) return(FALSE)
+  base::file.rename(from, to)
+}
+file.remove <- function(...) FALSE
+fail <- try(publish_player_core(paths, stage, function() invisible(NULL)), silent = TRUE)
+stopifnot(inherits(fail, "try-error"), identical(readLines(paths$rds), "previous"))
+stopifnot(length(Sys.glob(".player-core-*")) == 1L)
 """,
         encoding="utf-8",
     )

@@ -108,16 +108,21 @@ publish_player_core <- function(paths, write_files, upload) {
   installed <- character()
   for (key in c("rds", "manifest", "parquet")) {
     if (!file.rename(staged[[key]], paths[[key]])) {
-      for (k in rev(installed)) {
-        if (file.exists(prior[[k]])) {
-          if (!file.rename(prior[[k]], paths[[k]])) {
-            on.exit(NULL)
-            stop("Restore player core backups from ", scratch)
-          }
-        } else if (!file.remove(paths[[k]])) {
-          stop("Could not remove ", paths[[k]])
-        }
-      }
+      # Preserve every original if any rollback step fails. Still restore the
+      # other files, even when a newly installed file cannot be removed.
+      on.exit(NULL)
+      restored <- vapply(rev(installed), function(k) {
+        tryCatch(
+          if (file.exists(prior[[k]])) {
+            file.rename(prior[[k]], paths[[k]])
+          } else {
+            file.remove(paths[[k]])
+          },
+          error = function(e) FALSE
+        )
+      }, logical(1))
+      if (!all(restored)) stop("Inspect player core backups in ", scratch)
+      unlink(scratch, recursive = TRUE)
       stop("Cannot install ", paths[[key]])
     }
     installed <- c(installed, key)
