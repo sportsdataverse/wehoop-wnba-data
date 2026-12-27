@@ -60,7 +60,7 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          packages: any::jsonlite, any::purrr, any::tibble, any::glue, any::rlang
+          packages: any::jsonlite, any::purrr, any::tibble, any::glue, any::rlang, any::httr, any::dplyr, any::cli, any::furrr
           install-pandoc: false
 
       - name: Tests
