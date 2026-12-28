@@ -66,7 +66,7 @@
 | `ejected` | Boolean | True when the player was ejected. |
 | `did_not_play` | Boolean | True when the player was on the roster but did not play. |
 | `reason` | String | Reason string attached to the row (e.g. DNP reason). |
-| `active` | Boolean | True when the athlete is currently active. |
+| `active` | Boolean | ESPN active flag. A false value can occur with positive minutes. For participation, check did_not_play and minutes in player_box. |
 | `athlete_jersey` | String | Player jersey number. |
 | `athlete_short_name` | String | Player short name (`F. Lastname`). |
 | `athlete_headshot_href` | String | Player headshot URL. |
