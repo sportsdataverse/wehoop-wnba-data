@@ -52,7 +52,7 @@
 | `athlete_headshot` | String | Player headshot URL. |
 | `starter` | Boolean | True when the player started the game. |
 | `did_not_play` | Boolean | True when the player was on the roster but did not play. |
-| `active` | Boolean | True when the athlete is currently active. |
+| `active` | Boolean | ESPN active flag. A false value can occur with positive minutes. For participation, check did_not_play and minutes in player_box. |
 | `ejected` | Boolean | True when the player was ejected. |
 | `reason` | String | Reason string attached to the row (e.g. DNP reason). |
 

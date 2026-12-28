@@ -67,7 +67,7 @@
 | `draft_year` | Int64 | Year the player was drafted. |
 | `draft_round` | Int64 | Round the player was drafted in. |
 | `draft_selection` | Int64 | Overall selection number of the player's draft pick. |
-| `active` | Boolean | True when the athlete is currently active. |
+| `active` | Boolean | ESPN active flag. A false value can occur with positive minutes. For participation, check did_not_play and minutes in player_box. |
 
 ## Coverage
 

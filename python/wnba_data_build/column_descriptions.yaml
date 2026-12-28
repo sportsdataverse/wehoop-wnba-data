@@ -367,7 +367,7 @@ birth_place_country: Birth country.
 experience_years: Years of professional experience.
 experience_display_value: Experience display string.
 roster_source: Where the row comes from; `espn_team_page` (ESPN's own roster) or `derived_from_box_scores` (worked out from that season's box scores).
-active: True when the athlete is currently active.
+active: ESPN active flag. A false value can occur with positive minutes. For participation, check did_not_play and minutes in player_box.
 college_name: Athlete's college name.
 college_short_name: Athlete's college short name.
 college_abbreviation: Athlete's college abbreviation.
