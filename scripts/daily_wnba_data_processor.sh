@@ -14,8 +14,10 @@
 # to live in a separate daily_wnba_R_processor.sh, now a deprecation shim.
 #
 # `-l derived` builds and PUBLISHES only percentiles, from the committed tree (past seasons).
+# `-l schedules` builds and PUBLISHES only the schedules (a correction to past seasons), with the two
+# all-season files made from them.
 #
-# Usage: bash scripts/daily_wnba_data_processor.sh -s 2025 -e 2025 [-l python|R|derived]
+# Usage: bash scripts/daily_wnba_data_processor.sh -s 2025 -e 2025 [-l python|R|derived|schedules]
 set -uo pipefail
 
 # -l selects the language for the raw-derived datasets. Python is the
@@ -30,21 +32,22 @@ while getopts s:e:l: flag; do
     s) START_YEAR=${OPTARG};;
     e) END_YEAR=${OPTARG};;
     l) LANG_MODE=${OPTARG};;
-    *) echo "usage: $0 -s <start> [-e <end>] [-l python|R|derived]" >&2; exit 2;;
+    *) echo "usage: $0 -s <start> [-e <end>] [-l python|R|derived|schedules]" >&2; exit 2;;
   esac
 done
 START_YEAR=${START_YEAR:-}
 END_YEAR=${END_YEAR:-$START_YEAR}
 LANG_MODE=${LANG_MODE:-python}
 if [ -z "$START_YEAR" ]; then
-  echo "usage: $0 -s <start_year> [-e <end_year>] [-l python|R|derived]" >&2
+  echo "usage: $0 -s <start_year> [-e <end_year>] [-l python|R|derived|schedules]" >&2
   exit 1
 fi
 case "$LANG_MODE" in
   python|R) ;;
   # Somebody asked for it by name, so it builds whatever SDV_PUBLISH_DERIVED says.
   derived) SDV_PUBLISH_DERIVED=1;;
-  *) echo "::error ::unknown -l '$LANG_MODE' (expected python, R or derived)" >&2; exit 2;;
+  schedules) SDV_PUBLISH_DERIVED=0;;
+  *) echo "::error ::unknown -l '$LANG_MODE' (expected python, R, derived or schedules)" >&2; exit 2;;
 esac
 
 # The raw repo can't be checked out in CI -- read it over HTTP like the R
@@ -101,6 +104,7 @@ declare -A DERIVED_FIRST_SEASON=(
   [percentiles]=2004
 )
 [ "$LANG_MODE" = "derived" ] && { PY_DATASETS=""; PY_CROSSWALKS=""; }
+[ "$LANG_MODE" = "schedules" ] && { PY_DATASETS="schedules"; PY_CROSSWALKS=""; }
 
 mkdir -p logs
 ANY_FAILED=0
