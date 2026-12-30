@@ -8,7 +8,7 @@ ESPN never closed most games of 1997 to 2001, so their final score, winner and s
 | **Release tag** | [`espn_wnba_schedules`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_schedules) |
 | **File stem** | `wnba_schedule_{season}.{parquet,csv,rds}` |
 | **Seasons built** | — |
-| **Last published** | 2026-12-23 (newest release asset) |
+| **Last published** | 2026-12-30 (newest release asset) |
 | **Tag created** | 2023-03-30 |
 | **Release assets** | 100 |
 

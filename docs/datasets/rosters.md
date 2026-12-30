@@ -8,7 +8,7 @@ ESPN's roster endpoint only answers with today's roster. A season captured while
 | **Release tag** | [`espn_wnba_rosters`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_wnba_rosters) |
 | **File stem** | `rosters_{season}.{parquet,csv,rds}` |
 | **Seasons built** | 2002–2026 (25 seasons) |
-| **Last published** | 2026-12-23 (newest release asset) |
+| **Last published** | 2026-12-27 (newest release asset) |
 | **Tag created** | 2026-05-11 |
 | **Release assets** | 80 |
 
@@ -452,3 +452,4 @@ ESPN's roster endpoint only answers with today's roster. A season captured while
 | 2026 | 221 | 2026-12-15 03:03:21 UTC |
 | 2026 | 221 | 2026-12-20 11:41:22 UTC |
 | 2026 | 221 | 2026-12-23 07:58:58 UTC |
+| 2026 | 221 | 2026-12-27 12:43:43 UTC |
