@@ -1,5 +1,7 @@
 # `schedules`
 
+ESPN never closed most games of 1997 to 2001, so their final score, winner and status come from WNBA Stats (the `wnba_stats_schedules` release). A listing of those seasons that WNBA Stats doesn't have, such as the 2001 All-Star game, keeps ESPN's status.
+
 | | |
 |---|---|
 | **Builder** | [`python/espn_wnba_14_schedules_creation.py`](../../python/espn_wnba_14_schedules_creation.py) |

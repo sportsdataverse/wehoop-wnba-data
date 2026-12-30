@@ -25,7 +25,7 @@ from sportsdataverse.wnba import (
     helper_wnba_team_box,
 )
 
-from wnba_data_build import event_order
+from wnba_data_build import early_finals, event_order
 from wnba_data_build._logging import get_logger
 
 log = get_logger()
@@ -250,6 +250,8 @@ def schedules_builder(season: int, *, raw_root: Path, base: Path) -> pl.DataFram
             f"raw wnba schedule parquet for {season} not found under {raw_root}"
         )
     raw = _fill_records_linescores(raw, raw_root)
+    if season in early_finals.SEASONS:  # ESPN never closed most of these games
+        raw = early_finals.with_finals(raw, early_finals.load_finals(season))
     return helper_wnba_schedule(
         raw,
         pbp_game_ids=_built_game_ids(base, "pbp", "play_by_play", season),

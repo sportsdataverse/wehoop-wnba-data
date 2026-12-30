@@ -94,6 +94,11 @@ AUTOMATION_DERIVED = (
 
 #: dataset -> what a reader has to know before using it, shown at the top of its page.
 NOTES: dict[str, str] = {
+    "schedules": (
+        "ESPN never closed most games of 1997 to 2001, so their final score, winner and status come "
+        "from WNBA Stats (the `wnba_stats_schedules` release). A listing of those seasons that WNBA "
+        "Stats doesn't have, such as the 2001 All-Star game, keeps ESPN's status."
+    ),
     "percentiles": (
         "The 1st to 99th percentile of team-game rates in a season, one row per percentile. Each "
         "column is ranked on its own, so a row is not one team's game. For turnover rate, low is "
