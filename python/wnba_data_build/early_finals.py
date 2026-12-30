@@ -29,6 +29,7 @@ _ESPN_NICKNAMES = {"Charlotte": "Sting"}
 _FINAL = {
     "status_clock": 0.0,
     "status_display_clock": "0.0",
+    "status_period": 0,  # what ESPN's own finals of these seasons say; six open 2001 rows hold numbers like 1119
     "status_type_id": 3,
     "status_type_name": "STATUS_FINAL",
     "status_type_state": "post",

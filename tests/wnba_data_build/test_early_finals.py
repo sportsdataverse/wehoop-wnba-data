@@ -54,12 +54,14 @@ def test_1997_gets_scores_and_winners(stats, tmp_path):
 def test_2001_replaces_a_score_espn_left_partway(stats, tmp_path):
     before = _raw(2001).filter(pl.col("game_id") == 210704012).row(0, named=True)
     assert (before["home_score"], before["away_score"]) == ("47", "52")
+    assert before["status_period"] == 87
 
     out = reshapers.schedules_builder(2001, raw_root=FX / "raw", base=tmp_path)
 
     after = out.filter(pl.col("game_id") == 210704012).row(0, named=True)
     assert (after["home_score"], after["away_score"], after["away_winner"]) == (56, 61, True)
     assert after["status_type_completed"] is True
+    assert after["status_period"] == 0
 
 
 def test_games_wnba_stats_does_not_list_keep_what_espn_says(stats, tmp_path):
