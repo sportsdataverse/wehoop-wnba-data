@@ -45,6 +45,11 @@ on:
         description: "Build and PUBLISH only percentiles for these seasons, from the committed tree"
         type: boolean
         default: false
+      schedules_only:
+        required: false
+        description: "Build and PUBLISH only the schedules of these seasons (a correction to past seasons)"
+        type: boolean
+        default: false
       skip_publish_guard:
         required: false
         description: "Publish even if a file lost rows, games, columns or ids the release has (only for a correction meant to remove data)"
@@ -159,6 +164,8 @@ jobs:
           # Cron / repository_dispatch pass no inputs, so they take the python path.
           if [ "${{ inputs.derived_only }}" = "true" ]; then
             bash scripts/daily_wnba_data_processor.sh -s ${{ env.START_YEAR }} -e ${{ env.END_YEAR }} -l derived
+          elif [ "${{ inputs.schedules_only }}" = "true" ]; then
+            bash scripts/daily_wnba_data_processor.sh -s ${{ env.START_YEAR }} -e ${{ env.END_YEAR }} -l schedules
           elif [ "${{ inputs.use_python_build }}" = "false" ]; then
             bash scripts/daily_wnba_data_processor.sh -s ${{ env.START_YEAR }} -e ${{ env.END_YEAR }} -l R
           else

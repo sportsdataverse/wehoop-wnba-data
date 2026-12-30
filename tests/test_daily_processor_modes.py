@@ -1,4 +1,4 @@
-"""``-l derived`` of ``scripts/daily_wnba_data_processor.sh``, and the daily percentiles step.
+"""``-l derived`` and ``-l schedules`` of ``scripts/daily_wnba_data_processor.sh``, and the daily percentiles step.
 
 Runs the processor's own code (cut out of the script) under bash with ``uv`` stubbed. Nothing here
 touches the network or the real data tree.
@@ -39,7 +39,10 @@ SETUP = "\n".join(
         ),
         _cut("declare -A DERIVED_DEPENDS_ON=(", ")"),
         _cut("declare -A DERIVED_FIRST_SEASON=(", ")"),
-        next(line for line in TEXT.splitlines() if line.startswith('[ "$LANG_MODE" = "derived" ]')),
+        *(
+            next(line for line in TEXT.splitlines() if line.startswith(f'[ "$LANG_MODE" = "{m}" ]'))
+            for m in ("derived", "schedules")
+        ),
     ]
 )
 #: The build part of the season loop: the variables it resets through the derived step.
@@ -117,6 +120,15 @@ def test_the_derived_mode_builds_only_percentiles(tmp_path):
     assert _run(tmp_path, "derived", fail="percentiles")["rc"] == 1
 
 
+def test_the_schedules_mode_builds_only_schedules(tmp_path):
+    r = _run(
+        tmp_path, "schedules", publish="1", i=2004
+    )  # the workflow's switch does not bring percentiles back
+    assert r["built"] == ["schedules"] and r["crosswalks"] == 0 and r["rc"] == 0
+    assert "--publish" in r["calls"][0]
+    assert _run(tmp_path, "schedules", fail="schedules")["rc"] == 1
+
+
 def test_the_daily_run_builds_percentiles_last_and_only_when_switched_on(tmp_path):
     off = _run(tmp_path)["built"]
     assert "pbp" in off and "team_box" in off and "percentiles" not in off
@@ -166,4 +178,7 @@ def test_an_unknown_mode_is_refused(tmp_path):
 def test_the_workflow_offers_the_mode():
     yml = (SH.parents[1] / ".github/workflows/daily_wnba.yml").read_text(encoding="utf-8")
     assert 'if [ "${{ inputs.derived_only }}" = "true" ]; then' in yml and "-l derived" in yml
-    assert "SDV_PUBLISH_DERIVED: ${{ (vars.SDV_PUBLISH_DERIVED || '1') != '0' && '1' || '0' }}" in yml
+    assert 'elif [ "${{ inputs.schedules_only }}" = "true" ]; then' in yml and "-l schedules" in yml
+    assert (
+        "SDV_PUBLISH_DERIVED: ${{ (vars.SDV_PUBLISH_DERIVED || '1') != '0' && '1' || '0' }}" in yml
+    )
