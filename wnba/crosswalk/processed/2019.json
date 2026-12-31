@@ -1,0 +1,17 @@
+{
+  "player_crosswalk": {
+    "inputs": "52f713b21680ddab5fd2349e5f102290111fb1f60d9f3b69501c9558169aaca3",
+    "output": "a4def901cccd4ef63268490fc72641e17d500c249abfe3d5083036bda7d352fb",
+    "processed_at": "2026-12-31T10:34:15.538700+00:00"
+  },
+  "schedule_crosswalk": {
+    "inputs": "38dcfe36ccc23c2a178279913a0608170c5b3b897ee0eaff520cb85605af6fa4",
+    "output": "c439f80d4ce2059a8071897d7600b4eed556e30445f65a167861f8bc1979ab3a",
+    "processed_at": "2026-12-31T10:34:15.538139+00:00"
+  },
+  "team_crosswalk": {
+    "inputs": "6c9bdac736ef3ccc9337e0b445a90947860767ede46cf07446ba1f8e6f80b506",
+    "output": "1ae0bb60f13c7ace5d8149b629f4bd0c42e479cecd71b6ee1783230a5bf38324",
+    "processed_at": "2026-12-31T10:34:15.537543+00:00"
+  }
+}
