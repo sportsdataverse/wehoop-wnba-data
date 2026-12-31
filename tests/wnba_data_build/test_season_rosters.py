@@ -4,6 +4,7 @@ ESPN's roster endpoint ignores the season, so the 2024 and 2025 captures (May 20
 Fixtures: slices of the published 2005, 2025 and 2026 files, and the two raw captures filed under 2025.
 """
 
+import gzip
 import json
 import shutil
 from pathlib import Path
@@ -23,6 +24,101 @@ TODAY_ONLY = ["age", "experience_years", "status_id", "status_name", "status_typ
 
 def _pairs(frame: pl.DataFrame) -> set[tuple[int, int]]:
     return set(frame.select(pl.col(KEYS).cast(pl.Int64)).unique().rows())
+
+
+@pytest.mark.parametrize("source", ["json/final", "game_rosters/json"])
+def test_2002_box_identities_survive_recapture(tmp_path, source):
+    """Actual boxscore.players blocks from wehoop-wnba-raw 3d9c61899 and its parent."""
+    from sportsdataverse.wnba import helper_wnba_game_rosters
+
+    fixture = BASE / "espn_2002"
+    schedule = tmp_path / "wnba/schedules/parquet"
+    schedule.mkdir(parents=True)
+    shutil.copy(fixture / "wnba_schedule_2002.parquet", schedule)
+    target = tmp_path / "wnba" / source
+    target.mkdir(parents=True)
+
+    def capture(name):
+        with gzip.open(fixture / f"{name}.json.gz") as stream:
+            return {
+                gid: {"boxscore": {"players": teams}} for gid, teams in json.load(stream).items()
+            }
+
+    def parse(games):
+        return pl.concat(
+            [
+                helper_wnba_game_rosters(page, season=2002, game_id=gid)
+                for gid, page in games.items()
+            ]
+        )
+
+    raw = capture("raw")
+    for gid, page in raw.items():
+        (target / f"{gid}.json").write_text(json.dumps(page))
+    prior, recaptured = parse(capture("oldraw")), parse(raw)
+    assert recaptured.filter(pl.col("athlete_id") == 244).height == 2
+    assert 132052 in recaptured["team_id"]
+    rebuilt = reshapers.SEASON_BUILDERS["game_rosters"](2002, raw_root=tmp_path, base=tmp_path)
+    keys = ["game_id", *KEYS]
+    assert rebuilt.select(keys).sort(keys).equals(prior.select(keys).sort(keys))
+    assert (
+        rebuilt.filter(pl.col("athlete_id") == 375)
+        .sort(keys)
+        .equals(prior.filter(pl.col("athlete_id") == 375).sort(keys))
+    )
+    for athlete in (56, 378):
+        cols = [*keys, "athlete_display_name", "athlete_short_name", "athlete_jersey"]
+        assert (
+            rebuilt.filter(pl.col("athlete_id") == athlete)
+            .select(cols)
+            .sort(keys)
+            .equals(prior.filter(pl.col("athlete_id") == athlete).select(cols).sort(keys))
+        )
+    assert rebuilt.height == recaptured.height
+    assert reshapers._roster_identities_2002(rebuilt).equals(rebuilt)
+    # A source containing both identities for one game must not collapse silently.
+    with pytest.raises(reshapers.StaleInputError, match="conflicting"):
+        reshapers._roster_identities_2002(
+            pl.concat([recaptured, prior.filter(pl.col("athlete_id") == 375)])
+        )
+
+
+def test_2002_game_and_play_identities():
+    """Six 3d9c61899 summaries with their boxes and affected plays, plus boundary plays."""
+    with gzip.open(BASE / "espn_2002/games.json.gz") as stream:
+        pages = json.load(stream)
+
+    def parse(reshape):
+        return pl.concat(
+            [reshape(page, season=2002, game_id=int(gid)) for gid, page in pages.items()],
+            how="diagonal_relaxed",
+        )
+
+    plays = parse(reshapers.pbp_reshaper)
+    boxes = parse(reshapers.player_box_reshaper)
+    assert plays.filter(pl.col("id") == 22081700100001).select(
+        "athlete_id_3", "jump_ball_recoverer_player_id", "jump_ball_recoverer_player_name"
+    ).row(0) == (375, 375, "Dawn Staley")
+    assert plays.filter(pl.col("id") == 22070900100299).select("text", "athlete_id_2").row(0) == (
+        None,
+        375,
+    )
+    assert plays.filter(pl.col("id") == 22063000300372).select(
+        "athlete_name_1", "foul_player_name"
+    ).row(0) == ("Monique Ambers", "Monique Ambers")
+    assert plays.filter(pl.col("id") == 22080901400064).select(
+        "away_team_id", "sub_in_player_name"
+    ).row(0) == (12, "Jackie Stiles")
+    assert boxes.filter(pl.col("athlete_id") == 56).select(
+        "athlete_display_name", "athlete_jersey"
+    ).row(0) == ("Monique Ambers", "13")
+    assert (
+        boxes.filter(pl.col("athlete_id") == 375)["athlete_display_name"].to_list()
+        == ["Dawn Staley"] * 2
+    )
+    assert 132052 not in boxes["opponent_team_id"]
+    assert reshapers._play_identities_2002(plays).equals(plays)
+    assert reshapers._roster_identities_2002(boxes).equals(boxes)
 
 
 @pytest.fixture(scope="module")

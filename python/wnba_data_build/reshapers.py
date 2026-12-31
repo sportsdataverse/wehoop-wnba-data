@@ -52,11 +52,13 @@ def pbp_reshaper(final: dict, *, season: int, game_id: int) -> pl.DataFrame:
     if pbp.is_empty():
         return pbp
     # names, labeled actor roles, shot_distance and the play-text descriptor flags (sdv-py #1524)
-    return enrich_release_pbp(pbp, final)
+    enriched = enrich_release_pbp(pbp, final)
+    return _play_identities_2002(enriched) if season == 2002 else enriched
 
 
 def player_box_reshaper(final: dict, *, season: int, game_id: int) -> pl.DataFrame:
-    return helper_wnba_player_box(final)
+    box = helper_wnba_player_box(final)
+    return _roster_identities_2002(box) if season == 2002 and not box.is_empty() else box
 
 
 RESHAPERS: dict = {
@@ -265,7 +267,7 @@ def shots_builder(season: int, *, raw_root: Path, base: Path) -> pl.DataFrame:
     p = base / "pbp" / "parquet" / f"play_by_play_{season}.parquet"
     if not p.exists():
         return pl.DataFrame()
-    return shots_from_pbp(pl.read_parquet(p))
+    return shots_from_pbp(_read_plays(p, season))
 
 
 def _sidecar_builder(subdir: str, helper, *, fallback_subdir: str | None = None) -> object:
@@ -304,6 +306,192 @@ def _sidecar_builder(subdir: str, helper, *, fallback_subdir: str | None = None)
     return _build
 
 
+# ESPN 3d9c61899^ has 768 populated jerseys, constant within each of
+# these (team, athlete) pairs. The recapture erased the entire column.
+# Include the two All-Star sides explicitly. Never borrow a current jersey.
+_JERSEYS_2002 = {
+    "1:292": "2",
+    "1:384": "8",
+    "2:388": "13",
+    "3:121": "3",
+    "3:122": "32",
+    "4:260": "25",
+    "4:372": "22",
+    "4:394": "7",
+    "5:125": "24",
+    "6:2": "14",
+    "6:9": "1",
+    "7:341": "00",
+    "8:34": "25",
+    "8:40": "30",
+    "9:14": "25",
+    "10:156": "23",
+    "12:89": "41",
+    "13:56": "13",
+    "13:321": "21",
+    "13:369": "50",
+    "14:91": "10",
+    "14:222": "15",
+    "16:235": "15",
+    "16:291": "23",
+    "98:125": "24",
+    "98:384": "8",
+    "98:388": "13",
+    "99:40": "30",
+    "99:91": "10",
+    "99:222": "15",
+    "99:321": "21",
+    "99:394": "7",
+}
+_STALEY = {
+    "uid": "s:40~l:59~a:375",
+    "guid": "eb6d912c947a6ccbcafb9d01b2dba9bd",
+    "displayName": "Dawn Staley",
+    "shortName": "D. Staley",
+}
+_AMBERS = {
+    "uid": "s:40~l:59~a:56",
+    "guid": "6a9b76d1-7061-ffb6-91a9-e4a49591a42b",
+    "displayName": "Monique Ambers",
+    "shortName": "M. Ambers",
+}
+
+
+def _play_identities_2002(frame: pl.DataFrame) -> pl.DataFrame:
+    """Repair participant slots and their derived roles before counting second chances.
+
+    The slot and role IDs come from the same capture. Two Staley plays lack text,
+    and two Ambers technicals have text and an ID but no box entry for her.
+    """
+    # Games without a third participant can omit the entire ID column.
+    pairs = [
+        (f"athlete_id_{i}", f"athlete_name_{i}") for i in (1, 2, 3) if f"athlete_id_{i}" in frame
+    ]
+    pairs.extend((c, c[:-3] + "_name") for c in frame.columns if c.endswith("_player_id"))
+    updates = []
+    for key, label in pairs:
+        aid, name = pl.col(key), pl.col(label)
+        staley = (aid == 244) & (name == "Tanya Kostic")
+        ambers = (aid == 56) & (pl.col("text").str.contains("Monique Ambers", literal=True))
+        stiles = (aid == 378) & (name == "Jackie Marie Stiles")
+        updates.extend(
+            [
+                pl.when(staley).then(375).otherwise(aid).alias(key),
+                pl.when(staley)
+                .then(pl.lit(_STALEY["displayName"]))
+                .when(ambers)
+                .then(pl.lit(_AMBERS["displayName"]))
+                .when(stiles)
+                .then(pl.lit("Jackie Stiles"))
+                .otherwise(name)
+                .alias(label),
+            ]
+        )
+    # Enrichment has also assigned a possession team.
+    return frame.with_columns(
+        pl.col("team_id", "home_team_id", "away_team_id", "offense_team_id").replace(132052, 12),
+        *updates,
+    )
+
+
+def _read_plays(path: Path, season: int) -> pl.DataFrame:
+    """Standalone shots and box builds can still see the old season file."""
+    frame = pl.read_parquet(path)
+    if season == 2002 and not frame.is_empty():
+        return _play_identities_2002(frame)
+    return frame
+
+
+def _portland_2002(frame: pl.DataFrame) -> pl.DataFrame:
+    """Keep the schedule's original Fire ID, including on the box metadata join."""
+    fire = (pl.col("team_id") == 132052) & (pl.col("team_display_name") == "Portland Fire")
+    updates = [pl.when(fire).then(12).otherwise(pl.col("team_id")).alias("team_id")]
+    if "team_uid" in frame:
+        updates.append(
+            pl.when(fire)
+            .then(pl.lit("s:40~l:59~t:12"))
+            .otherwise(pl.col("team_uid"))
+            .alias("team_uid")
+        )
+    if "opponent_team_id" in frame:
+        updates.append(pl.col("opponent_team_id").replace(132052, 12))
+    return frame.with_columns(updates)
+
+
+def _roster_identities_2002(frame: pl.DataFrame) -> pl.DataFrame:
+    """Restore 2002 game roster and player box identities from the pre-November 13 capture.
+
+    wehoop-wnba-raw 3d9c61899^ has the original identities. In 3d9c61899,
+    Charlotte's 33 Staley listings and her East All-Star appearance became
+    Kostic. Stats player 100372 corroborates all 33 Charlotte appearances.
+    Stats also identifies Sacramento's Ambers (100036) and Portland's
+    Stiles (100676). Keep the newer game flags and unrelated corrections.
+    """
+    keys = ["game_id", "team_id", "athlete_id"]
+    original_keys = frame.select(keys).n_unique()
+    frame = _portland_2002(frame)
+    game = pl.col("game_id").cast(pl.String)
+    substituted = (
+        (pl.col("athlete_id") == 244)
+        & (pl.col("athlete_display_name") == "Tanya Kostic")
+        & (
+            ((pl.col("team_id") == 1) & (pl.col("team_abbreviation") == "CHA"))
+            | ((pl.col("team_id") == 98) & (game == "220715098"))
+        )
+    )
+    ambers = (
+        (pl.col("team_id") == 13)
+        & game.is_in(["220609004", "220611008"])
+        & (pl.col("athlete_id") == 56)
+        & (pl.col("athlete_display_name") == "Yuko Oga")
+    )
+    stiles = (
+        (pl.col("team_id") == 12)
+        & (pl.col("athlete_id") == 378)
+        & (pl.col("athlete_display_name") == "Jackie Marie Stiles")
+    )
+    # The archived Staley GUID differs from Kostic's. Ambers retained her
+    # original ID and GUID but the later capture attached another player's name.
+    corrections = [
+        (
+            substituted,
+            {
+                "athlete_id": 375,
+                "athlete_uid": _STALEY["uid"],
+                "athlete_guid": _STALEY["guid"],
+                "athlete_display_name": _STALEY["displayName"],
+                "athlete_short_name": _STALEY["shortName"],
+            },
+        ),
+        (
+            ambers,
+            {
+                "athlete_display_name": _AMBERS["displayName"],
+                "athlete_short_name": _AMBERS["shortName"],
+            },
+        ),
+        (stiles, {"athlete_display_name": "Jackie Stiles"}),
+    ]
+    fixed = frame
+    for predicate, fields in corrections:
+        fixed = fixed.with_columns(
+            pl.when(predicate)
+            .then(pl.lit(value, dtype=frame.schema[col]))
+            .otherwise(pl.col(col))
+            .alias(col)
+            for col, value in fields.items()
+            if col in frame
+        )
+    if fixed.select(keys).n_unique() < original_keys:
+        raise StaleInputError("2002 box: conflicting ESPN identities after correction")
+    pair = pl.concat_str("team_id", "athlete_id", separator=":")
+    return fixed.with_columns(
+        pl.col("athlete_jersey")
+        .cast(pl.String)
+        .fill_null(pair.replace_strict(_JERSEYS_2002, default=None, return_dtype=pl.String))
+    )
+
+
 def _game_rosters_builder() -> object:
     from sportsdataverse.wnba import helper_wnba_game_rosters
 
@@ -311,9 +499,17 @@ def _game_rosters_builder() -> object:
     # is byte-identical in the processed json/final summary (5838 games --
     # verified across all 747 overlapping games, zero divergence), so fall
     # back there to recover historical seasons with zero extra HTTP.
-    return _sidecar_builder(
+    read = _sidecar_builder(
         "game_rosters/json", helper_wnba_game_rosters, fallback_subdir="json/final"
     )
+
+    def build(season: int, *, raw_root: Path, base: Path) -> pl.DataFrame:
+        frame = read(season, raw_root=raw_root, base=base)
+        if season == 2002 and not frame.is_empty():
+            return _roster_identities_2002(frame)
+        return frame
+
+    return build
 
 
 def _officials_builder() -> object:
@@ -497,6 +693,11 @@ def _rosters_from_games(season: int, base: Path) -> pl.DataFrame:
             f"player_core and player_box are not all built under {base}"
         )
 
+    if season == 2002:
+        # Also support a rolling rebuild with a pre-correction box or core file.
+        box = _portland_2002(box)
+        # The unseasoned core lookup for 56 now returns Oga's biography.
+        core = core.remove((pl.col("athlete_id") == 56) & (pl.col("full_name") == "Yuko Oga"))
     dates = _dated_games(games, box, season)
     listed = games.filter(
         pl.col("athlete_id").is_not_null(),
@@ -637,6 +838,8 @@ def _player_box_identity(base: Path, season: int) -> dict:
     if not pb.exists():
         return {}
     frame = pl.read_parquet(pb)
+    if season == 2002 and not frame.is_empty():
+        frame = _roster_identities_2002(frame)
     # The helper keeps each athlete's LAST row; player_box is written newest game
     # first, so sort oldest first to keep the latest team / jersey of the season.
     if "game_date" in frame.columns:
@@ -684,9 +887,20 @@ def player_season_stats_builder(season: int, *, raw_root: Path, base: Path) -> p
             payload, season=season, athlete_id=athlete_id, identity_lookup=lookup
         )
 
-    return _season_concat(
+    out = _season_concat(
         _per_entity_frames("player_season_stats", season, raw_root, _helper, "athlete_id")
     )
+    if season == 2002 and not out.is_empty():
+        # Season stats carry ESPN's newer franchise IDs independently of the box lookup.
+        return _portland_2002(out).with_columns(
+            pl.when(
+                (pl.col("team_id") == 2793) & (pl.col("team_display_name") == "Sacramento Monarchs")
+            )
+            .then(13)
+            .otherwise(pl.col("team_id"))
+            .alias("team_id")
+        )
+    return out
 
 
 def player_core_builder(season: int, *, raw_root: Path, base: Path) -> pl.DataFrame:
@@ -718,26 +932,24 @@ def player_core_builder(season: int, *, raw_root: Path, base: Path) -> pl.DataFr
             pb_path,
         )
         return pl.DataFrame()
-    # Only the ID SET is needed, not identity columns -- player_core *is* the
-    # identity source. So this reads athlete_id straight off player_box rather
-    # than going through an identity lookup (those exist to graft identity onto
-    # the identity-less player_season_stats payload). It also keeps this builder
-    # identical across all four leagues: wnba/wbb have no player_box-based
-    # lookup, only a team_rosters-based one -- and team_rosters is exactly the
-    # source ESPN cannot serve historically.
-    athlete_ids = sorted(
-        {
-            int(a)
-            for a in pl.read_parquet(pb_path, columns=["athlete_id"])["athlete_id"]
-            .drop_nulls()
-            .unique()
-        }
-    )
+    # Only a standalone rebuild from the old 2002 box needs identity columns.
+    box = pl.read_parquet(pb_path, columns=None if season == 2002 else ["athlete_id"])
+    if season == 2002 and not box.is_empty():
+        box = _roster_identities_2002(box)
+    athlete_ids = sorted({int(a) for a in box["athlete_id"].drop_nulls().unique()})
 
     def _one(aid: int) -> pl.DataFrame | None:
-        payload = ingest.read_final(aid, raw_root=raw_root, subdir="player_core/json")
+        # The flat archive has no Staley record and resolves 56 to Oga. Project
+        # the captured game identities alone, never the other players' bios.
+        if season == 2002 and aid in (375, 56):
+            identity = _STALEY if aid == 375 else _AMBERS
+            payload = {**identity, "fullName": identity["displayName"]}
+        else:
+            payload = ingest.read_final(aid, raw_root=raw_root, subdir="player_core/json")
         if payload is None:
             return None
+        if season == 2002 and aid == 378 and payload.get("displayName") == "Jackie Marie Stiles":
+            payload = {**payload, "displayName": "Jackie Stiles"}
         try:
             frame = helper_wnba_player_core(payload, athlete_id=aid)
         except Exception as e:  # tryCatch(...) -> NULL parity with the sibling builders
@@ -767,6 +979,8 @@ def standings_builder(season: int, *, raw_root: Path, base: Path) -> pl.DataFram
     if payload is None:
         return pl.DataFrame()
     out = helper_wnba_standings(payload, season=season)
+    if season == 2002 and not out.is_empty():
+        out = _portland_2002(out)
     # espn_wnba_07:190 ends in dplyr::distinct(). No dupes in today's payloads
     # (2025 is 299 rows either way), but a team nested under both a conference
     # and a league group would double up without this.
@@ -810,16 +1024,21 @@ STATS_ARCHIVE_ROOT = Path(__file__).resolve().parents[3] / "wehoop-wnba-stats-ra
 
 
 def crosswalk_from_archive(
-    kind: str, season: int, *, archive_root: Path, stats_root: Path | None = None
+    kind: str,
+    season: int,
+    *,
+    archive_root: Path,
+    stats_root: Path | None = None,
+    offline: bool = False,
 ) -> pl.DataFrame:
-    """One crosswalk for a PAST season, built offline (``--from-archive``).
+    """One crosswalk from the archived ESPN and WNBA Stats inputs.
 
     Reads the committed ESPN schedule and game-roster parquet under
     ``archive_root`` (the repo's ``wnba/`` tree) and the local stats box-score
     archive, then calls ``sportsdataverse.wnba.wnba_crosswalks_from_archive``.
-    No live ESPN / stats.wnba.com call is made. The team and
-    player crosswalks add the live Fox legs (``fox=True``; Fox rosters are today's,
-    so a past season keeps them null). ``stats_root`` defaults to
+    No live ESPN / stats.wnba.com call is made. Offline builds retain the
+    committed Fox/Yahoo legs and can fill them from the local alt history.
+    Otherwise the current provider lookups also run. ``stats_root`` defaults to
     ``$WEHOOP_WNBA_STATS_RAW_ROOT`` or the sibling checkout.
     """
     from sportsdataverse.wnba import most_recent_wnba_season, wnba_crosswalks_from_archive
@@ -828,11 +1047,9 @@ def crosswalk_from_archive(
     root = Path(archive_root)
     schedule = pl.read_parquet(root / "schedules" / "parquet" / f"wnba_schedule_{season}.parquet")
     rosters = pl.read_parquet(root / "game_rosters" / "parquet" / f"game_rosters_{season}.parquet")
-    fox = (
-        kind != "schedule"
-    )  # Fox team ids join by name for any season; sdv-py fills Fox player ids only for the current season
+    fox = not offline and kind != "schedule"
     # Fox game ids cost one Fox call per game date, so only the current season fetches them.
-    fox_games = kind == "schedule" and season == most_recent_wnba_season()
+    fox_games = not offline and kind == "schedule" and season == most_recent_wnba_season()
     # The parsed Fox / Yahoo history fills the player legs offline. Passed only when the season
     # has it, so an sdv-py without alt_root= fails loudly here instead of dropping those legs.
     alt_root = _alt_root(season)
@@ -844,7 +1061,7 @@ def crosswalk_from_archive(
         stats,
         fox=fox,
         fox_games=fox_games,
-        yahoo=kind != "player",
+        yahoo=not offline and kind != "player",
         **alt,
     )[kind]
     # The parsed Fox / Yahoo games fill the past seasons' game legs.
@@ -852,7 +1069,58 @@ def crosswalk_from_archive(
         from sportsdataverse._crosswalk_alt import with_alt_game_legs
 
         out = with_alt_game_legs("wnba", season, out, schedule, rosters, alt_root)
+    previous = root / "crosswalk" / "parquet" / f"wnba_{kind}_crosswalk_{season}.parquet"
+    if previous.exists():
+        out = retain_provider_ids(kind, out, pl.read_parquet(previous), offline=offline)
     return out
+
+
+def retain_provider_ids(
+    kind: str, new: pl.DataFrame, old: pl.DataFrame, *, offline: bool = False
+) -> pl.DataFrame:
+    """Keep established provider legs on the same entity. Never hide a lost Stats match."""
+    keys = {
+        "team": ["espn_team_id"],
+        "player": ["espn_team_id", "espn_athlete_id"],
+        "schedule": ["espn_game_id"],
+    }[kind]
+    if kind == "schedule":
+        # Early archives include Stats-only games. Null ESPN ids are not a join key.
+        identity = pl.coalesce("espn_game_id", pl.lit("stats:") + pl.col("wnba_game_id"))
+        new, old = (frame.with_columns(identity.alias("_game")) for frame in (new, old))
+        keys = ["_game"]
+    if new.columns != old.columns or old.join(new, on=keys, how="anti").height:
+        raise ValueError(f"{kind}: lost crosswalk rows or changed schema")
+    legs = [c for c in old.columns if c.startswith(("fox_", "yahoo_"))]
+    ids = [c for c in old.columns if c.endswith("_id") and c not in keys]
+    keep = list(dict.fromkeys(legs + ids))
+    joined = new.join(
+        old.select(keys + keep),
+        on=keys,
+        how="left",
+        suffix="_old",
+        maintain_order="left",
+        validate="1:1",
+    ).with_columns(pl.coalesce(c, c + "_old").alias(c) for c in legs)
+    if offline and kind == "player" and "fox_player" in legs:
+        # The archived Fox parser title-cases some uppercase labels. Keep the
+        # spelling from the live feed for the same athlete (e.g. McMahon).
+        old_name, name = pl.col("fox_player_old"), pl.col("fox_player")
+        joined = joined.with_columns(
+            pl.when(
+                (pl.col("fox_athlete_id") == pl.col("fox_athlete_id_old"))
+                & (old_name.str.to_lowercase() == name.str.to_lowercase())
+            )
+            .then(old_name)
+            .otherwise(name)
+            .alias("fox_player")
+        )
+    for c in ids:
+        if joined.filter(
+            pl.col(c + "_old").is_not_null() & pl.col(c).ne_missing(pl.col(c + "_old"))
+        ).height:
+            raise ValueError(f"{kind}: lost or conflicting {c}")
+    return joined.select(new.columns).drop("_game", strict=False)
 
 
 #: The private wehoop-wnba-alt-data checkout (parsed Fox / Yahoo history), a sibling by default.
@@ -1006,7 +1274,7 @@ def _season_pbp(out: pl.DataFrame, base: str | Path) -> pl.DataFrame | None:
             "no built pbp at %s: the second-chance columns ship null (build pbp first)", path
         )
         return None
-    return pl.read_parquet(path)
+    return _read_plays(path, int(seasons[0]))
 
 
 def _warn_uncovered(out: pl.DataFrame, pbp: pl.DataFrame | None, dataset: str) -> None:

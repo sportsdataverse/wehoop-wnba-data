@@ -94,6 +94,18 @@ AUTOMATION_DERIVED = (
 
 #: dataset -> what a reader has to know before using it, shown at the top of its page.
 NOTES: dict[str, str] = {
+    "player_core": (
+        "In 2002 Dawn Staley (375) and Monique Ambers (56) have identity-only records from "
+        "ESPN game summaries. The core archive has no Staley page and its page for 56 belongs "
+        "to Yuko Oga. Missing biographical fields are left null. Jackie Stiles (378) retains "
+        "her full bio name and uses the game display name."
+    ),
+    "game_rosters": (
+        "The 2002 roster uses the original ESPN capture for the Portland Fire team ID (12), "
+        "Dawn Staley (375), Monique Ambers (56) and Jackie Stiles (378). A later ESPN capture "
+        "reassigned Portland's ID, listed Tanya Kostic in Staley's games, attached Yuko Oga's "
+        "name to Ambers and added Stiles's middle name."
+    ),
     "schedules": (
         "ESPN never closed most games of 1997 to 2001, so their final score, winner and status come "
         "from WNBA Stats (the `wnba_stats_schedules` release). A listing of those seasons that WNBA "
@@ -113,9 +125,9 @@ NOTES: dict[str, str] = {
         "are null, because ESPN only knows today's values. `roster_source` says which one a row is: "
         "`espn_team_page`, or `derived_from_box_scores` for a season built this way (the 2024 to 2026 "
         "files were published before the column existed; 2024 and 2025 are derived, 2026 is ESPN's). "
-        "From 2002 to 2023 the derived rosters hold 3,581 of the 3,585 player-seasons with minutes in "
-        "the WNBA's own game logs. ESPN's box scores lack the other four: Dawn Staley and Monique "
-        "Ambers in 2002, Sherill Baker and Britany Miller in 2009. A player who was on a team all "
+        "From 2002 to 2023 the derived rosters hold 3,583 of the 3,585 player-seasons with minutes in "
+        "the WNBA's own game logs. The missing players are Sherill Baker and Britany Miller in 2009. "
+        "A player who was on a team all "
         "season without being listed for a game is missing too."
     ),
 }

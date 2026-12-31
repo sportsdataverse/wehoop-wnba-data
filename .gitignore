@@ -175,3 +175,4 @@ wnba/*/csv/
 **/.pytest_cache/
 .venv/
 **/.venv/
+.crosswalk-pending/

@@ -1,5 +1,7 @@
 # `player_core`
 
+In 2002 Dawn Staley (375) and Monique Ambers (56) have identity-only records from ESPN game summaries. The core archive has no Staley page and its page for 56 belongs to Yuko Oga. Missing biographical fields are left null. Jackie Stiles (378) retains her full bio name and uses the game display name.
+
 | | |
 |---|---|
 | **Builder** | [`python/espn_wnba_16_player_core_creation.py`](../../python/espn_wnba_16_player_core_creation.py) |

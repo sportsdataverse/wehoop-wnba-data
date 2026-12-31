@@ -1,5 +1,7 @@
 # `game_rosters`
 
+The 2002 roster uses the original ESPN capture for the Portland Fire team ID (12), Dawn Staley (375), Monique Ambers (56) and Jackie Stiles (378). A later ESPN capture reassigned Portland's ID, listed Tanya Kostic in Staley's games, attached Yuko Oga's name to Ambers and added Stiles's middle name.
+
 | | |
 |---|---|
 | **Builder** | [`python/espn_wnba_09_game_rosters_creation.py`](../../python/espn_wnba_09_game_rosters_creation.py) |

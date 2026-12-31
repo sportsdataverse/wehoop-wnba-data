@@ -53,6 +53,7 @@ def build_season(
     publish_release: bool = False,
     dry_run: bool = False,
     from_archive: bool = False,
+    offline: bool = False,
     archive_root: str | Path | None = None,
     stats_root: str | Path | None = None,
     fill_alt: bool = False,
@@ -74,6 +75,7 @@ def build_season(
             ESPN schedule / game-roster parquet under ``archive_root`` (default
             ``base``) and the stats box-score archive at ``stats_root``, instead
             of the live sources. Writes a ``crosswalk/unmatched/`` triage csv.
+        offline: Suppress live Fox and Yahoo enrichment for an archive replay.
         archive_root: ESPN parquet tree for ``from_archive`` (default ``base``).
         stats_root: Stats JSON archive root for ``from_archive``.
         fill_alt: Player or schedule crosswalk -- fill the committed season's null
@@ -156,6 +158,7 @@ def build_season(
                 season,
                 archive_root=Path(archive_root or base),
                 stats_root=Path(stats_root) if stats_root else None,
+                offline=offline or dry_run,
             )
             io.write_unmatched(out, spec, season, base=base)
         else:
