@@ -146,9 +146,16 @@ def _gh(args: list[str]) -> None:
     for wait in (*waits, None):
         try:
             subprocess.run(
-                ["gh", *args], check=True, stderr=subprocess.PIPE, text=True, timeout=1800
+                ["gh", *args],
+                check=True,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=1800 if waits else 300,
             )
             return
+        except subprocess.TimeoutExpired as exc:
+            print(f"gh {' '.join(args[:3])} timed out: {exc.stderr}", file=sys.stderr)
+            raise
         except subprocess.CalledProcessError as exc:
             # the traceback leaves stderr out
             print(f"gh {' '.join(args[:3])}: {exc.stderr}", file=sys.stderr)
