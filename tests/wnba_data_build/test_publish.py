@@ -205,7 +205,31 @@ def test_no_release_creates_it_then_uploads_everything(tmp_path, monkeypatch):
     assert res["uploaded"] == len(files) and uploads[len(files) - 1].endswith(".parquet")
 
 
-_UPLOAD = ["release", "upload", "t", "f.csv", "--repo", "o/r", "--clobber"]
+_UPLOAD = ["release", "upload", "t", "d/f.csv", "--repo", "o/r", "--clobber"]
+
+
+class _GitHub:
+    """Answers ``gh`` from a list of upload errors (None = it landed) and the unfinished assets."""
+
+    def __init__(self, monkeypatch, errors, stuck=()):
+        self.errors, self.stuck = iter(errors), dict(stuck)
+        self.asked, self.slept = [], []
+        monkeypatch.setattr(publish.subprocess, "run", self.run)
+        monkeypatch.setattr(publish.time, "sleep", self.slept.append)
+
+    def run(self, cmd, **_kwargs):
+        out = ""
+        if cmd[1] == "release":
+            self.asked.append(cmd)
+            if error := next(self.errors):
+                raise subprocess.CalledProcessError(1, cmd, "", error)
+        elif "DELETE" in cmd:
+            del self.stuck[cmd[-1].rsplit("/", 1)[1]]
+        elif "--paginate" in cmd:
+            out = "".join(f"{i}\t{n}\n" for i, n in self.stuck.items())
+        else:
+            out = "357060675\n"
+        return subprocess.CompletedProcess(cmd, 0, out, "")
 
 
 @pytest.mark.parametrize(
@@ -218,30 +242,21 @@ _UPLOAD = ["release", "upload", "t", "f.csv", "--repo", "o/r", "--clobber"]
 )
 def test_only_an_uploads_server_error_is_repeated(monkeypatch, args, error, tries):
     """--clobber deletes first: on 2026-12-31 one 500 left a WNBA file off its release."""
-    asked, slept = [], []
-
-    def run(cmd, **_kwargs):
-        asked.append(cmd)
-        raise subprocess.CalledProcessError(1, cmd, "", error)
-
-    monkeypatch.setattr(publish.subprocess, "run", run)
-    monkeypatch.setattr(publish.time, "sleep", slept.append)
+    gh = _GitHub(monkeypatch, [error] * 3)
     with pytest.raises(subprocess.CalledProcessError):
         publish._gh(args)
-    assert len(asked) == tries
-    assert slept == list(publish._UPLOAD_RETRY_WAITS)[: tries - 1]
+    assert gh.asked == [["gh", *args]] * tries
+    assert gh.slept == list(publish._UPLOAD_RETRY_WAITS)[: tries - 1]
 
 
 def test_an_upload_that_lands_on_the_second_try_counts(monkeypatch):
-    answers = iter(["HTTP 502", None])
-
-    def run(cmd, **_kwargs):
-        error = next(answers)
-        if error:
-            raise subprocess.CalledProcessError(1, cmd, "", error)
-        return subprocess.CompletedProcess(cmd, 0, None, "")
-
-    monkeypatch.setattr(publish.subprocess, "run", run)
-    monkeypatch.setattr(publish.time, "sleep", lambda s: None)
+    gh = _GitHub(monkeypatch, ["HTTP 502", None])
     publish._gh(_UPLOAD)
-    assert next(answers, "spent") == "spent"
+    assert gh.asked == [["gh", *_UPLOAD]] * 2
+
+
+def test_a_half_uploaded_asset_is_cleared_before_the_repeat(monkeypatch):
+    gh = _GitHub(monkeypatch, ["already_exists", None], stuck={"1": "f.csv", "2": "g.csv"})
+    publish._gh(_UPLOAD)
+    assert gh.stuck == {"2": "g.csv"}  # another file's asset is not this upload's to delete
+    assert len(gh.asked) == 2 and gh.slept == []
