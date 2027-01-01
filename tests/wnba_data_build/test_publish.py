@@ -203,3 +203,45 @@ def test_no_release_creates_it_then_uploads_everything(tmp_path, monkeypatch):
     res, uploads, calls = _publish_against(monkeypatch, tmp_path, spec, None)
     assert calls[0][:3] == ["release", "create", spec.tag]
     assert res["uploaded"] == len(files) and uploads[len(files) - 1].endswith(".parquet")
+
+
+_UPLOAD = ["release", "upload", "t", "f.csv", "--repo", "o/r", "--clobber"]
+
+
+@pytest.mark.parametrize(
+    "args, error, tries",
+    [
+        (_UPLOAD, "HTTP 500 (https://api.github.com/repos/o/r/releases/assets/977485192)", 3),
+        (_UPLOAD, "gh: API rate limit exceeded for user ID 1. (HTTP 403)", 1),
+        (["release", "create", "t", "--repo", "o/r"], "HTTP 502", 1),
+    ],
+)
+def test_only_an_uploads_server_error_is_repeated(monkeypatch, args, error, tries):
+    """--clobber deletes first: on 2026-12-31 one 500 left a WNBA file off its release."""
+    asked, slept = [], []
+
+    def run(cmd, **_kwargs):
+        asked.append(cmd)
+        raise subprocess.CalledProcessError(1, cmd, "", error)
+
+    monkeypatch.setattr(publish.subprocess, "run", run)
+    monkeypatch.setattr(publish.time, "sleep", slept.append)
+    with pytest.raises(subprocess.CalledProcessError):
+        publish._gh(args)
+    assert len(asked) == tries
+    assert slept == list(publish._UPLOAD_RETRY_WAITS)[: tries - 1]
+
+
+def test_an_upload_that_lands_on_the_second_try_counts(monkeypatch):
+    answers = iter(["HTTP 502", None])
+
+    def run(cmd, **_kwargs):
+        error = next(answers)
+        if error:
+            raise subprocess.CalledProcessError(1, cmd, "", error)
+        return subprocess.CompletedProcess(cmd, 0, None, "")
+
+    monkeypatch.setattr(publish.subprocess, "run", run)
+    monkeypatch.setattr(publish.time, "sleep", lambda s: None)
+    publish._gh(_UPLOAD)
+    assert next(answers, "spent") == "spent"
