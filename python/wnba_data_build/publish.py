@@ -15,9 +15,12 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -98,8 +101,72 @@ def check_release_contiguous(
 log = get_logger()
 
 
+#: Waits (seconds) before each repeat of a ``gh release upload`` that GitHub answered with a 5xx.
+_UPLOAD_RETRY_WAITS = (5, 20)
+
+
+def _clear_unfinished(tag: str, repo: str, name: str) -> bool:
+    """Delete the half-uploaded asset *name* of *tag*, if any; True when one was deleted.
+
+    An upload GitHub drops midway leaves an asset in state ``starter``: it downloads as a 404, the
+    release object (and so ``--clobber``) does not list it, and every later upload of that name
+    fails. Only the assets listing shows it. Same as hoopR-nba-stats-data's publisher.
+    """
+
+    def api(*args: str) -> str:
+        return subprocess.run(
+            ["gh", "api", *args], check=True, capture_output=True, text=True, timeout=120
+        ).stdout
+
+    try:
+        rid = api(f"repos/{repo}/releases/tags/{tag}", "--jq", ".id").strip()
+        listing = api(
+            "--paginate",
+            f"repos/{repo}/releases/{rid}/assets?per_page=100",
+            "--jq",
+            r'.[] | select(.state != "uploaded") | "\(.id)\t\(.name)"',
+        )
+        ids = [ln.split("\t")[0] for ln in listing.splitlines() if ln.split("\t")[1:] == [name]]
+        for asset_id in ids:
+            api("-X", "DELETE", f"repos/{repo}/releases/assets/{asset_id}")
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        print(f"WARNING: could not clear {name}: {exc.stderr or exc}", file=sys.stderr)
+        return False
+    return bool(ids)
+
+
 def _gh(args: list[str]) -> None:
-    subprocess.run(["gh", *args], check=True, stderr=subprocess.PIPE, text=True)
+    """Run ``gh <args>``, a failed ``release upload`` up to three times.
+
+    ``--clobber`` deletes the old asset first, so a failure in between leaves the file missing for
+    users (wnba_player_impact_2021.csv, 2026-12-31). An upload is repeated after a 5xx, or once a
+    half-uploaded copy is cleared; any other error, a spent request limit included, is final.
+    """
+    waits = _UPLOAD_RETRY_WAITS if args[:2] == ["release", "upload"] else ()
+    for wait in (*waits, None):
+        try:
+            subprocess.run(
+                ["gh", *args],
+                check=True,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=1800 if waits else 300,
+            )
+            return
+        except subprocess.TimeoutExpired as exc:
+            print(f"gh {' '.join(args[:3])} timed out: {exc.stderr}", file=sys.stderr)
+            raise
+        except subprocess.CalledProcessError as exc:
+            # the traceback leaves stderr out
+            print(f"gh {' '.join(args[:3])}: {exc.stderr}", file=sys.stderr)
+            if wait is None:
+                raise
+            repo = args[args.index("--repo") + 1]
+            if _clear_unfinished(args[2], repo, Path(args[3]).name):
+                continue
+            if not re.search(r"HTTP 5\d\d", exc.stderr or ""):
+                raise
+            time.sleep(wait)
 
 
 def _release_digests(tag: str, repo: str) -> dict[str, str] | None:
